@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     # Local apps
     "apps.common",
     "apps.users",
+    "apps.resumes",
 ]
 
 MIDDLEWARE = [
@@ -124,6 +125,20 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+PRIVATE_STORAGE_ROOT = BASE_DIR / "private_storage"
+
+# Phase 2: Resume Intelligence settings
+RESUME_MAX_FILE_SIZE_MB = int(os.getenv("RESUME_MAX_FILE_SIZE_MB", "5"))
+RESUME_MAX_FILE_SIZE_BYTES = RESUME_MAX_FILE_SIZE_MB * 1024 * 1024
+RESUME_MAX_PAGES = int(os.getenv("RESUME_MAX_PAGES", "30"))
+
+# AI Provider settings
+AI_ENABLED = _env_bool("AI_ENABLED", default=True)
+AI_PROVIDER = os.getenv("AI_PROVIDER", "ollama").strip().lower()
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2").strip()
+AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", "45"))
+AI_ALLOW_EXTERNAL_PROVIDER = _env_bool("AI_ALLOW_EXTERNAL_PROVIDER", default=False)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -179,8 +194,8 @@ CSRF_TRUSTED_ORIGINS = _env_list(
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "InterviewX AI API",
-    "DESCRIPTION": "Phase 1 Foundation, Authentication & User Profile API",
-    "VERSION": "1.0.0",
+    "DESCRIPTION": "Phase 1 & Phase 2 API — Authentication, User Profiles & Resume Intelligence",
+    "VERSION": "1.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
 

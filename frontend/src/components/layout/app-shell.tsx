@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, LogOut, Menu, User as UserIcon, X } from "lucide-react";
+import { FileText, LayoutDashboard, LogOut, Menu, User as UserIcon, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
@@ -23,6 +23,7 @@ function getInitials(name?: string): string {
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/resumes", label: "Resumes", icon: FileText },
   { href: "/profile", label: "Profile", icon: UserIcon },
 ];
 
@@ -56,7 +57,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/dashboard" && pathname?.startsWith(`${item.href}/`));
                 return (
                   <Link
                     key={item.href}
@@ -133,7 +136,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <nav className="flex flex-col gap-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/dashboard" && pathname?.startsWith(`${item.href}/`));
                 return (
                   <Link
                     key={item.href}

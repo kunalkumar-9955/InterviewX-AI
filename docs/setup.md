@@ -4,6 +4,7 @@
 - **Node.js** 20+ (LTS) and **npm**
 - **Python** 3.13+
 - **PostgreSQL** 18 running locally on port `5432`
+- **Optional (Phase 2 AI Analysis)**: [Ollama](https://ollama.com/) with a local model (e.g., `ollama pull llama3.2`)
 
 ---
 
@@ -11,7 +12,7 @@
 
 1. **Create PostgreSQL User & Database**:
    ```powershell
-   psql -h 127.0.0.1 -U postgres -c "CREATE USER interviewx_user WITH PASSWORD 'your_password';"
+   psql -h 127.0.0.1 -U postgres -c "CREATE USER interviewx_user WITH PASSWORD 'your_password'; ALTER USER interviewx_user CREATEDB;"
    psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE interviewx_db OWNER interviewx_user;"
    ```
 
@@ -19,11 +20,11 @@
    ```powershell
    cd backend
    Copy-Item .env.example .env
-   # Edit .env with your DJANGO_SECRET_KEY and POSTGRES_PASSWORD
+   # Edit .env with your DJANGO_SECRET_KEY, POSTGRES_PASSWORD, and optional AI_* settings
    python -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    .\.venv\Scripts\python.exe manage.py migrate
-   .\.venv\Scripts\python.exe manage.py runserver 8000
+   .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
    ```
    > Note: If PowerShell execution policy blocks `npm.ps1`, invoke `npm.cmd` directly.
 
@@ -32,8 +33,15 @@
    cd frontend
    Copy-Item .env.example .env.local
    npm.cmd install
-   npm.cmd run dev
+   npm.cmd run dev -- -H 127.0.0.1 -p 3000
    ```
+
+4. **Optional Local AI Setup (Ollama)**:
+   ```powershell
+   ollama serve
+   ollama pull llama3.2
+   ```
+   If Ollama is not installed or running, resume upload, PDF/DOCX text extraction, and deterministic structured extraction still operate normally, and AI analysis is marked `unavailable`.
 
 ---
 
@@ -41,26 +49,23 @@
 
 1. **Create PostgreSQL User & Database**:
    ```bash
-   psql -h 127.0.0.1 -U postgres -c "CREATE USER interviewx_user WITH PASSWORD 'your_password';"
+   psql -h 127.0.0.1 -U postgres -c "CREATE USER interviewx_user WITH PASSWORD 'your_password'; ALTER USER interviewx_user CREATEDB;"
    psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE interviewx_db OWNER interviewx_user;"
    ```
 
-2. **Backend Setup**:
+2. **Backend & Frontend Setup**:
    ```bash
    cd backend
    cp .env.example .env
-   # Edit .env with your DJANGO_SECRET_KEY and POSTGRES_PASSWORD
    python3 -m venv .venv
    source .venv/bin/activate
    pip install -r requirements.txt
    python manage.py migrate
-   python manage.py runserver 8000
+   python manage.py runserver 127.0.0.1:8000
    ```
-
-3. **Frontend Setup**:
    ```bash
    cd frontend
    cp .env.example .env.local
    npm install
-   npm run dev
+   npm run dev -- -H 127.0.0.1 -p 3000
    ```

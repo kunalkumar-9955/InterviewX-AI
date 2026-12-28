@@ -1,165 +1,65 @@
-# API Reference — InterviewX AI (Phase 1)
+# API Reference — InterviewX AI (Phase 1 & Phase 2)
 
-Base URL: `http://localhost:8000/api/v1`
+Base URL: `http://127.0.0.1:8000/api/v1`
 
-OpenAPI Interactive Docs (when backend is running): `http://localhost:8000/api/v1/docs/`
+OpenAPI Interactive Docs: `http://127.0.0.1:8000/api/v1/docs/`
 
----
-
-## Standard Response Envelope
-
-All endpoints return a consistent JSON structure:
-
-**Success**:
-```json
-{
-  "success": true,
-  "message": "Request completed successfully",
-  "data": {},
-  "errors": null
-}
-```
-
-**Failure**:
-```json
-{
-  "success": false,
-  "message": "Validation failed",
-  "data": null,
-  "errors": {}
-}
-```
+All endpoints use the standard envelope:
+- Success: `{ "success": true, "message": "...", "data": ..., "errors": null }`
+- Failure: `{ "success": false, "message": "...", "data": null, "errors": {...} }`
 
 ---
 
-## Endpoints
+## Phase 1: Health, Authentication & User Profile
 
-### 1. Health Check
-- **GET** `/api/v1/health/`
-- **Auth**: Public (`AllowAny`)
-- **200 OK**:
-```json
-{
-  "success": true,
-  "message": "Service is healthy",
-  "data": {
-    "status": "healthy",
-    "service": "interviewx-ai-backend",
-    "database": "connected"
-  },
-  "errors": null
-}
-```
+- `GET /api/v1/health/` (`AllowAny`) — Verifies service and PostgreSQL connectivity.
+- `POST /api/v1/auth/register/` (`AllowAny`) — Creates `User` + `UserProfile` (`201 Created`).
+- `POST /api/v1/auth/login/` (`AllowAny`) — Returns JWT `access` + `user` and sets `HttpOnly` refresh cookie.
+- `POST /api/v1/auth/token/refresh/` (`AllowAny` + refresh cookie) — Rotates refresh cookie and returns new `access` token.
+- `POST /api/v1/auth/logout/` (`AllowAny` + refresh cookie) — Blacklists refresh token and clears cookie.
+- `GET /api/v1/users/me/` (`IsAuthenticated`) — Retrieves current user and profile.
+- `PATCH /api/v1/users/me/` (`IsAuthenticated`) — Updates current user and profile.
 
 ---
 
-### 2. Register Account
-- **POST** `/api/v1/auth/register/`
-- **Auth**: Public (`AllowAny`)
-- **Request Body**:
-```json
-{
-  "full_name": "Alex Johnson",
-  "email": "alex@example.com",
-  "password": "StrongPassword123!",
-  "confirm_password": "StrongPassword123!"
-}
-```
-- **201 Created**:
-```json
-{
-  "success": true,
-  "message": "Account created successfully.",
-  "data": {
-    "user": {
-      "id": "uuid",
-      "full_name": "Alex Johnson",
-      "email": "alex@example.com",
-      "is_active": true,
-      "date_joined": "2026-12-28T15:30:00Z",
-      "last_login": null,
-      "created_at": "2026-12-28T15:30:00Z",
-      "updated_at": "2026-12-28T15:30:00Z",
-      "profile": {
-        "id": "uuid",
-        "profile_image": null,
-        "phone_number": "",
-        "education": "",
-        "current_role": "",
-        "bio": "",
-        "created_at": "2026-12-28T15:30:00Z",
-        "updated_at": "2026-12-28T15:30:00Z"
-      }
-    }
-  },
-  "errors": null
-}
-```
-- **400 Bad Request**: Duplicate email, invalid email, weak password, or mismatched `confirm_password`.
+## Phase 2: Resume Intelligence (All Require `Bearer` JWT)
 
----
+Ownership is enforced on both queryset (`user=request.user`) and object level (`IsResumeOwner`). Accessing another user's resume returns `404 Not Found`.
 
-### 3. Login
-- **POST** `/api/v1/auth/login/`
-- **Auth**: Public (`AllowAny`)
-- **Request Body**:
-```json
-{
-  "email": "alex@example.com",
-  "password": "StrongPassword123!"
-}
-```
-- **200 OK**: Returns `access` token and `user` object in `data`, and sets `interviewx_refresh_token` (`HttpOnly` cookie, `Path=/api/v1/auth/`).
-- **401 Unauthorized**: Invalid credentials or inactive account.
+### 1. Upload Resume
+- **POST** `/api/v1/resumes/` (`multipart/form-data`, field `file`: `.pdf` or `.docx`, max `5 MB` default)
+- **201 Created**: Validates file signature/structure, stores privately, runs extraction + structured parsing + AI analysis, and returns full `ResumeDetail` payload (`processing_status`, `requires_ocr`, `raw_extracted_text`, `extracted_profile`, `analysis`).
+- **400 Bad Request**: Unsupported extension, mismatched MIME, empty/corrupted file, oversized file, or invalid filename.
 
----
+### 2. List Current User's Resumes
+- **GET** `/api/v1/resumes/`
+- **200 OK**: `{ "resumes": [ ...ResumeSummary ] }` ordered newest first.
 
-### 4. Refresh Access Token
-- **POST** `/api/v1/auth/token/refresh/`
-- **Auth**: Public (`AllowAny`), requires valid `interviewx_refresh_token` `HttpOnly` cookie.
-- **200 OK**: Rotates the refresh cookie (blacklisting the prior refresh token) and returns:
-```json
-{
-  "success": true,
-  "message": "Access token refreshed successfully.",
-  "data": {
-    "access": "eyJ..."
-  },
-  "errors": null
-}
-```
-- **401 Unauthorized**: Missing, expired, invalid, or blacklisted refresh cookie.
+### 3. Retrieve Resume Details
+- **GET** `/api/v1/resumes/{resume_id}/`
+- **200 OK**: Full resume metadata, `raw_extracted_text`, `extracted_profile`, and `analysis` (never exposes internal storage paths or public file URLs).
 
----
+### 4. Delete Resume
+- **DELETE** `/api/v1/resumes/{resume_id}/`
+- **200 OK**: Deletes `Resume`, `ExtractedResumeProfile`, `ResumeAnalysis`, and removes the stored private file from disk.
 
-### 5. Logout
-- **POST** `/api/v1/auth/logout/`
-- **Auth**: Public (`AllowAny`), reads `interviewx_refresh_token` cookie if present.
-- **200 OK**: Blacklists the refresh token and clears the `HttpOnly` cookie.
+### 5. Retrieve Extracted Profile
+- **GET** `/api/v1/resumes/{resume_id}/profile/`
+- **200 OK**: Returns `ExtractedResumeProfile` (`personal_info`, `education`, `skills`, `experience`, `projects`, `certifications`, `additional_sections`, `is_user_edited`).
 
----
+### 6. Update Extracted Profile
+- **PATCH** `/api/v1/resumes/{resume_id}/profile/`
+- **200 OK**: Updates editable extracted fields in PostgreSQL and sets `is_user_edited = true`.
 
-### 6. Get Current User & Profile
-- **GET** `/api/v1/users/me/`
-- **Auth**: Bearer JWT (`Authorization: Bearer <access>`)
-- **200 OK**: Returns authenticated user and nested `profile`.
-- **401 Unauthorized**: Missing or invalid access token.
+### 7. Retrieve Resume AI Analysis
+- **GET** `/api/v1/resumes/{resume_id}/analysis/`
+- **200 OK**: Returns `ResumeAnalysis` (`status`: `pending` | `completed` | `unavailable` | `failed`, `provider_name`, `model_name`, and grounded analysis fields when `completed`).
 
----
+### 8. Retry Processing / AI Analysis
+- **POST** `/api/v1/resumes/{resume_id}/retry/`
+- Optional body: `{ "reextract": false }` (`true` re-overwrites user-edited extracted profile).
+- **200 OK**: Re-runs extraction and AI analysis pipeline and returns updated `ResumeDetail`.
 
-### 7. Update Current User & Profile
-- **PATCH** `/api/v1/users/me/`
-- **Auth**: Bearer JWT (`Authorization: Bearer <access>`)
-- **Content-Type**: `application/json` or `multipart/form-data` (for image upload)
-- **Request Body (partial)**:
-```json
-{
-  "full_name": "Alex M. Johnson",
-  "phone_number": "+1 555-234-5678",
-  "education": "B.Tech in Computer Science",
-  "current_role": "Backend Engineer",
-  "bio": "Preparing for distributed systems interviews."
-}
-```
-- **200 OK**: Returns updated user and nested `profile`.
-- **400 Bad Request**: Validation errors (e.g., invalid phone number or oversized image).
+### 9. Check AI Provider Availability
+- **GET** `/api/v1/resumes/ai-status/`
+- **200 OK**: `{ "provider_name": "ollama", "model_name": "llama3.2", "available": false, "message": "..." }`.

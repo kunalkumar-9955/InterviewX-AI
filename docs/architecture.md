@@ -1,8 +1,8 @@
-# Architecture Overview — InterviewX AI (Phase 1)
+# Architecture Overview — InterviewX AI (Phase 1 & Phase 2)
 
 ## Architectural Style
 
-InterviewX AI uses a **modular monolith** architecture with clear separation between the presentation layer (`frontend/`) and the API/domain layer (`backend/`), backed by PostgreSQL 18.
+InterviewX AI uses a **modular monolith** architecture with clear separation between the Next.js presentation layer (`frontend/`) and the Django REST domain layer (`backend/`), backed by PostgreSQL 18 and private filesystem storage for sensitive candidate documents.
 
 ```text
 Browser (Next.js App Router :3000)
@@ -10,11 +10,14 @@ Browser (Next.js App Router :3000)
    │  - HttpOnly Refresh Cookie (withCredentials: true)
    ▼
 Django REST Framework API (:8000/api/v1)
-   ├── apps.common  (health check, response envelope, exception handler, base models)
-   └── apps.users   (custom User, UserProfile, JWT auth lifecycle, permissions)
+   ├── apps.common   (health check, response envelope, exception handler, base models)
+   ├── apps.users    (custom User, UserProfile, JWT auth lifecycle, ownership permissions)
+   └── apps.resumes  (private storage, file validation, PDF/DOCX extraction,
+                      deterministic parser, AI provider abstraction, resume endpoints)
    │
-   ▼
-PostgreSQL 18 (interviewx_db)
+   ├──► PostgreSQL 18 (interviewx_db)
+   ├──► Private Filesystem Storage (backend/private_storage/resumes/<user_id>/<uuid>.<ext>)
+   └──► Local AI Provider (Ollama HTTP API, optional; graceful unavailable fallback)
 ```
 
 ---
@@ -22,32 +25,18 @@ PostgreSQL 18 (interviewx_db)
 ## Module Boundaries
 
 ### Backend (`backend/`)
-- **`config/`**: Django settings (`settings.py`), root URL routing (`urls.py`), ASGI/WSGI entrypoints. Reads environment variables via `python-dotenv`.
-- **`apps/common/`**: Cross-cutting primitives shared across all future domain modules:
-  - `TimeStampedModel`: Abstract base model adding `created_at` and `updated_at`.
-  - `success_response` / `error_response`: Standard JSON response envelope (`{ success, message, data, errors }`).
-  - `custom_exception_handler`: Normalizes DRF validation, auth, and permission exceptions into the standard envelope.
-  - `HealthCheckView`: Verifies service availability and active PostgreSQL connectivity (`SELECT 1`).
-- **`apps/users/`**: Identity, authentication, and candidate profile domain:
-  - `User` and `UserManager`: Email-based authentication with UUID primary keys.
-  - `UserProfile` and `signals.py`: Automatic 1:1 profile provisioning for each user.
-  - `authentication.py`: `HttpOnly` refresh cookie helpers (`set_refresh_cookie`, `clear_refresh_cookie`).
-  - `permissions.py`: `IsAccountOwner` object-level access control.
+- **`config/`**: Django settings (`settings.py`), root URL routing (`urls.py`), ASGI/WSGI entrypoints.
+- **`apps/common/`**: Shared cross-cutting primitives (`TimeStampedModel`, `success_response`, `error_response`, `custom_exception_handler`, `HealthCheckView`).
+- **`apps/users/`**: Authentication, `User` / `UserProfile`, `HttpOnly` refresh cookies, and `IsAccountOwner`.
+- **`apps/resumes/`**:
+  - `storage.py`: `PrivateResumeStorage` extending `FileSystemStorage` outside `MEDIA_ROOT` with `url()` disabled.
+  - `validators.py`: Extension, MIME type, file size, path traversal, magic bytes, and structural validation via `PyMuPDF` and `python-docx`.
+  - `services/text_extractor.py`: Page-by-page PDF extraction (with scanned/empty PDF detection) and ordered DOCX paragraph/table extraction.
+  - `services/structured_extractor.py`: Deterministic section-aware extractor populating `ExtractedResumeProfile` without fabricating missing values.
+  - `services/ai_provider.py`: `BaseAIProvider` interface, `OllamaAIProvider`, `DisabledAIProvider`, PII redaction, untrusted-input prompt delimiters, and JSON Schema validator.
+  - `services/pipeline.py`: Orchestrates extraction, deterministic parsing, and AI analysis with isolated failure handling.
 
 ### Frontend (`frontend/src/`)
-- **`app/`**: Next.js App Router pages (`/`, `/login`, `/register`, `/dashboard`, `/profile`).
-- **`providers/`**: `AppProviders` wires TanStack Query (`QueryClientProvider`), `AuthProvider`, and Sonner `Toaster`.
-- **`lib/token-store.ts`**: Keeps the short-lived JWT access token strictly in JavaScript memory.
-- **`lib/api-client.ts`**: Axios client configured with `withCredentials: true`, bearer token attachment, and single-flight 401 refresh retry interceptor.
-- **`services/auth.service.ts`**: Typed API calls for auth and user profile operations.
-- **`components/auth/`**: `ProtectedRoute` and `GuestOnlyRoute` route guards.
-- **`components/layout/` & `components/ui/`**: Reusable dark-navy SaaS shell and accessible shadcn/ui primitives.
-
----
-
-## Authentication & Token Lifecycle
-
-1. **Login**: `POST /api/v1/auth/login/` validates credentials, returns `{ access, user }` in JSON, and sets `interviewx_refresh_token` as an `HttpOnly`, `SameSite=Lax` cookie scoped to `/api/v1/auth/`.
-2. **In-Memory Storage**: Frontend stores `access` in memory (`token-store.ts`), never in `localStorage` or `sessionStorage`.
-3. **Silent Refresh**: On page reload or `401` expiration, Axios calls `POST /api/v1/auth/token/refresh/` with credentials. SimpleJWT rotates the refresh token, blacklists the previous refresh token, sets the new `HttpOnly` cookie, and returns a new `access` token.
-4. **Logout**: `POST /api/v1/auth/logout/` blacklists the refresh token from the cookie, deletes the cookie, and clears frontend memory and query cache.
+- **`app/`**: Landing (`/`), Auth (`/login`, `/register`), Dashboard (`/dashboard`), Profile (`/profile`), and Resume Management (`/resumes`, `/resumes/[id]`).
+- **`services/`**: `auth.service.ts` and `resume.service.ts` built over `apiClient`.
+- **`components/resumes/`**: Upload card (drag-and-drop + progress), status badges, editable extracted profile panel, and AI analysis panel.

@@ -1,48 +1,71 @@
-# Database Schema — InterviewX AI (Phase 1)
+# Database Schema — InterviewX AI (Phase 1 & Phase 2)
 
 Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 
 ---
 
-## Models & Relationships
+## Phase 1 Tables
 
-### 1. `User` (`users` table)
-Custom Django `AUTH_USER_MODEL` (`apps.users.models.User`), created before the initial migration.
-
-| Column | Type | Constraints / Notes |
-| --- | --- | --- |
-| `id` | `UUID` | Primary key, default `uuid.uuid4`, non-editable |
-| `full_name` | `VARCHAR(150)` | Required |
-| `email` | `VARCHAR(255)` | Unique, indexed, normalized lowercase, DB constraint `users_email_ci_unique` on `LOWER(email)` |
-| `password` | `VARCHAR(128)` | Salted PBKDF2 hash (never plain-text) |
-| `is_active` | `BOOLEAN` | Default `True` |
-| `is_staff` | `BOOLEAN` | Default `False` |
-| `is_superuser` | `BOOLEAN` | Inherited from `PermissionsMixin`, default `False` |
-| `date_joined` | `TIMESTAMPTZ` | Default `timezone.now` |
-| `last_login` | `TIMESTAMPTZ` | Nullable, updated on login |
-| `created_at` | `TIMESTAMPTZ` | Auto-set on creation |
-| `updated_at` | `TIMESTAMPTZ` | Auto-updated on save |
+- **`users` (`apps.users.models.User`)**: UUID PK, `full_name`, unique lowercase `email` (`users_email_ci_unique`), hashed `password`, `is_active`, `is_staff`, `is_superuser`, `date_joined`, `last_login`, `created_at`, `updated_at`.
+- **`user_profiles` (`apps.users.models.UserProfile`)**: UUID PK, `user_id` (`OneToOneField` -> `users.id`, cascade), `profile_image`, `phone_number`, `education`, `current_role`, `bio`, `created_at`, `updated_at`.
+- **`token_blacklist_*`**: SimpleJWT outstanding & blacklisted refresh tokens.
 
 ---
 
-### 2. `UserProfile` (`user_profiles` table)
-Candidate profile details (`apps.users.models.UserProfile`), automatically created via `post_save` signal on `User`.
+## Phase 2 Tables (`apps.resumes`)
 
+### 1. `resumes` (`Resume`)
 | Column | Type | Constraints / Notes |
 | --- | --- | --- |
-| `id` | `UUID` | Primary key, default `uuid.uuid4`, non-editable |
-| `user_id` | `UUID` | `OneToOneField` -> `users.id` (`ON DELETE CASCADE`, `related_name="profile"`) |
-| `profile_image` | `VARCHAR(100)` | Optional (`ImageField`, `upload_to="profiles/"`, nullable) |
-| `phone_number` | `VARCHAR(20)` | Optional, default `""` |
-| `education` | `VARCHAR(255)` | Optional, default `""` |
-| `current_role` | `VARCHAR(150)` | Optional, default `""` |
-| `bio` | `TEXT` | Optional (max 1000 chars validated), default `""` |
-| `created_at` | `TIMESTAMPTZ` | Auto-set on creation |
-| `updated_at` | `TIMESTAMPTZ` | Auto-updated on save |
+| `id` | `UUID` | Primary key |
+| `user_id` | `UUID` | `ForeignKey` -> `users.id` (`ON DELETE CASCADE`, indexed) |
+| `original_filename` | `VARCHAR(255)` | Sanitized upload filename |
+| `stored_file` | `VARCHAR(500)` | Relative path inside `PrivateResumeStorage` (`<user_id>/<uuid>.<ext>`) |
+| `file_type` | `VARCHAR(10)` | `pdf` or `docx` |
+| `mime_type` | `VARCHAR(120)` | Canonical MIME type |
+| `file_size` | `BIGINT` | File size in bytes |
+| `file_sha256` | `VARCHAR(64)` | Indexed SHA-256 digest |
+| `processing_status` | `VARCHAR(20)` | `uploaded`, `processing`, `completed`, `failed` |
+| `requires_ocr` | `BOOLEAN` | `True` when PDF lacks selectable text (scanned/image-only) |
+| `page_count` | `INTEGER` | Extracted page count |
+| `raw_extracted_text` | `TEXT` | Normalized source text extracted from document |
+| `extraction_error` | `TEXT` | Sanitized user-safe error message |
+| `processed_at` | `TIMESTAMPTZ` | Nullable completion timestamp |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
 
----
+### 2. `extracted_resume_profiles` (`ExtractedResumeProfile`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `resume_id` | `UUID` | `OneToOneField` -> `resumes.id` (`ON DELETE CASCADE`) |
+| `personal_info` | `JSONB` | `{full_name, email, phone, location}` |
+| `education` | `JSONB` | List of `{institution, degree, field_of_study, start_year, end_year, grade}` |
+| `skills` | `JSONB` | `{programming_languages, frameworks, databases, tools, technical_skills, soft_skills}` |
+| `experience` | `JSONB` | List of `{company, job_title, duration, responsibilities, achievements}` |
+| `projects` | `JSONB` | List of `{project_name, description, technologies, responsibilities, achievements}` |
+| `certifications` | `JSONB` | List of `{name, issuing_organization, date}` |
+| `additional_sections` | `JSONB` | `{internships, achievements, publications, extracurricular_activities}` |
+| `is_user_edited` | `BOOLEAN` | Tracks manual user edits |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
 
-### 3. JWT Token Blacklist Tables
-Managed by `rest_framework_simplejwt.token_blacklist`:
-- `token_blacklist_outstandingtoken` (`user_id` FK -> `users.id`)
-- `token_blacklist_blacklistedtoken` (`token_id` OneToOne -> `outstandingtoken.id`)
+### 3. `resume_analyses` (`ResumeAnalysis`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `resume_id` | `UUID` | `OneToOneField` -> `resumes.id` (`ON DELETE CASCADE`) |
+| `status` | `VARCHAR(20)` | `pending`, `completed`, `unavailable`, `failed` |
+| `provider_name` | `VARCHAR(50)` | Configured AI provider (e.g., `ollama`) |
+| `model_name` | `VARCHAR(120)` | Configured model name (e.g., `llama3.2`) |
+| `summary` | `TEXT` | AI-generated resume summary |
+| `technical_skill_analysis` | `TEXT` | Skill coverage observations |
+| `strengths` | `JSONB` | List of strings |
+| `missing_or_unclear_info` | `JSONB` | List of strings |
+| `project_presentation_quality` | `TEXT` | Grounded project review |
+| `experience_relevance` | `TEXT` | Grounded experience review |
+| `education_summary` | `TEXT` | Grounded education summary |
+| `improvement_suggestions` | `JSONB` | List of strings |
+| `recommended_technical_topics` | `JSONB` | List of strings |
+| `potential_interview_areas` | `JSONB` | List of strings |
+| `error_message` | `TEXT` | Sanitized unavailability/validation reason |
+| `analyzed_at` | `TIMESTAMPTZ` | Nullable timestamp |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |

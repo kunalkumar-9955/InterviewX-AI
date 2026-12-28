@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowRight,
   Briefcase,
   Building2,
   Calendar,
@@ -23,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/use-auth";
+import { resumeService } from "@/services/resume.service";
 
 const upcomingModules = [
   {
@@ -30,12 +33,6 @@ const upcomingModules = [
     description:
       "Interactive HR and technical interviews with live voice, two-way transcription, and adaptive probing.",
     icon: Mic,
-  },
-  {
-    title: "Resume Intelligence & Analysis",
-    description:
-      "Automated resume parsing, keyword alignment, and targeted interview question generation.",
-    icon: FileSearch,
   },
   {
     title: "Company Placement Simulation",
@@ -65,6 +62,22 @@ function formatDate(iso?: string | null): string {
 export default function DashboardPage() {
   const { user } = useAuth();
   const profile = user?.profile;
+  const [resumeCount, setResumeCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    resumeService
+      .listResumes()
+      .then((items) => {
+        if (active) setResumeCount(items.length);
+      })
+      .catch(() => {
+        if (active) setResumeCount(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <ProtectedRoute>
@@ -74,19 +87,24 @@ export default function DashboardPage() {
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
                 <Badge variant="success">Account Active</Badge>
-                <Badge variant="secondary">Phase 1 Foundation</Badge>
+                <Badge variant="secondary">Phase 2: Resume Intelligence</Badge>
               </div>
               <h1 className="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
                 Welcome back, {user?.full_name}
               </h1>
               <p className="text-sm text-slate-400">
-                Your InterviewX AI workspace is ready. Keep your candidate profile updated for
-                upcoming AI interview modules.
+                Your InterviewX AI workspace is ready. Upload resumes for structured extraction or
+                keep your candidate profile updated.
               </p>
             </div>
-            <Button asChild className="shrink-0">
-              <Link href="/profile">Edit Profile</Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button asChild variant="outline">
+                <Link href="/resumes">Manage Resumes</Link>
+              </Button>
+              <Button asChild>
+                <Link href="/profile">Edit Profile</Link>
+              </Button>
+            </div>
           </section>
 
           <div className="grid gap-6 lg:grid-cols-3">
@@ -179,28 +197,38 @@ export default function DashboardPage() {
 
             <Card className="bg-slate-900/60">
               <CardHeader>
-                <div className="flex items-center gap-2 text-sky-400">
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  <span className="text-xs font-semibold uppercase tracking-wider">
-                    Platform Overview
-                  </span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sky-400">
+                    <FileSearch className="h-4 w-4" aria-hidden="true" />
+                    <span className="text-xs font-semibold uppercase tracking-wider">
+                      Resume Intelligence
+                    </span>
+                  </div>
+                  <Badge variant="success">Available Now</Badge>
                 </div>
-                <CardTitle className="text-lg">InterviewX AI</CardTitle>
+                <CardTitle className="text-lg">Your Resumes</CardTitle>
                 <CardDescription>
-                  Phase 1 establishes your verified identity, profile storage, and session security.
+                  Upload PDF or DOCX resumes for structured fact extraction and AI analysis.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 text-sm text-slate-300">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-                  <p className="font-medium text-slate-100">What is active in Phase 1</p>
-                  <ul className="space-y-1.5 text-xs text-slate-400 list-disc pl-4">
-                    <li>Email &amp; password authentication with JWT access tokens</li>
-                    <li>HttpOnly refresh token rotation and logout revocation</li>
-                    <li>Protected dashboard and persistent user profile</li>
-                  </ul>
-                </div>
                 <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-1">
-                  <p className="text-xs text-slate-400">Last Login</p>
+                  <p className="text-xs text-slate-400">Uploaded Resumes</p>
+                  <p className="text-2xl font-semibold text-slate-100">
+                    {resumeCount !== null ? resumeCount : "—"}
+                  </p>
+                </div>
+                <Button asChild className="w-full">
+                  <Link href="/resumes">
+                    Open Resume Management
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                    <Sparkles className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                    Last Login
+                  </div>
                   <p className="font-medium text-slate-100">{formatDate(user?.last_login)}</p>
                 </div>
               </CardContent>
@@ -222,7 +250,7 @@ export default function DashboardPage() {
               </Badge>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               {upcomingModules.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -234,7 +262,7 @@ export default function DashboardPage() {
                         </div>
                         <CardTitle className="text-base text-slate-200">{item.title}</CardTitle>
                       </div>
-                      <Badge variant="secondary" className="gap-1">
+                      <Badge variant="secondary" className="gap-1 shrink-0">
                         <Lock className="h-3 w-3" aria-hidden="true" />
                         Coming Soon
                       </Badge>
