@@ -39,10 +39,13 @@ The `apps.resumes` module implements secure resume upload, private storage, dete
 AI_ENABLED=True
 AI_PROVIDER=ollama
 OLLAMA_BASE_URL=http://127.0.0.1:11434
-OLLAMA_MODEL=llama3.2
-AI_TIMEOUT_SECONDS=45
+OLLAMA_MODEL=qwen3:4b
+OLLAMA_THINK=False
+AI_TIMEOUT_SECONDS=90
 AI_ALLOW_EXTERNAL_PROVIDER=False
 ```
+
+> Note: `OLLAMA_THINK=False` uses Ollama's supported `/api/chat` `think` option so reasoning models such as `qwen3:4b` return direct JSON analysis without exposing internal thinking text.
 
 ### Installing & Running Local Ollama (Optional)
 1. Install Ollama from https://ollama.com/

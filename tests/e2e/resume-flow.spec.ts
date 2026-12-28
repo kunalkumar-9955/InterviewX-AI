@@ -114,7 +114,7 @@ test.describe("InterviewX AI Phase 2 End-to-End Resume Intelligence Flow", () =>
     await page.getByRole("button", { name: "Upload & Extract Resume" }).click();
 
     await expect(page.getByRole("link", { name: "synthetic_alex_resume.pdf" })).toBeVisible({
-      timeout: 10000,
+      timeout: 60000,
     });
     await expect(page.getByText("Extracted", { exact: true }).first()).toBeVisible();
 
@@ -141,6 +141,10 @@ test.describe("InterviewX AI Phase 2 End-to-End Resume Intelligence Flow", () =>
     // Verify AI Analysis tab and Source Text tab
     await page.getByRole("tab", { name: "AI Analysis" }).click();
     await expect(page.getByRole("heading", { name: "AI Resume Analysis" })).toBeVisible();
+    await expect(page.getByText("AI Analysis Ready").first()).toBeVisible();
+    await expect(page.getByText("qwen3:4b").first()).toBeVisible();
+    const analysisText = await page.locator("main").innerText();
+    expect(analysisText.toLowerCase()).not.toContain("<think>");
 
     await page.getByRole("tab", { name: "Extracted Source Text" }).click();
     await expect(page.getByText(/Metro Tech University/)).toBeVisible();

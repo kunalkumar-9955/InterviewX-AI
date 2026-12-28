@@ -113,7 +113,8 @@ def validate_ai_analysis_payload(payload: Any) -> dict[str, Any]:
     """Parse (if string) and strictly validate AI output against RESUME_ANALYSIS_JSON_SCHEMA."""
     parsed = payload
     if isinstance(payload, str):
-        text = payload.strip()
+        # Strip any accidental <think>...</think> reasoning block defensively before parsing JSON
+        text = re.sub(r"<think>.*?</think>", "", payload, flags=re.I | re.S).strip()
         if text.startswith("```"):
             text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I | re.S).strip()
         try:
@@ -170,11 +171,15 @@ class OllamaAIProvider(BaseAIProvider):
         base_url: str | None = None,
         model_name: str | None = None,
         timeout_seconds: int | None = None,
+        think: bool | None = None,
     ):
         self.provider_name = "ollama"
         self.base_url = (base_url or getattr(settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")).rstrip("/")
         self.model_name = model_name or getattr(settings, "OLLAMA_MODEL", "llama3.2")
         self.timeout_seconds = timeout_seconds or getattr(settings, "AI_TIMEOUT_SECONDS", 45)
+        self.think = (
+            think if think is not None else getattr(settings, "OLLAMA_THINK", False)
+        )
 
     def _model_matches(self, installed_names: list[str]) -> bool:
         target = self.model_name.lower()
@@ -186,7 +191,7 @@ class OllamaAIProvider(BaseAIProvider):
 
     def is_available(self) -> tuple[bool, str]:
         try:
-            with httpx.Client(timeout=0.5) as client:
+            with httpx.Client(timeout=1.5) as client:
                 resp = client.get(f"{self.base_url}/api/tags")
                 resp.raise_for_status()
                 data = resp.json()
@@ -227,7 +232,8 @@ class OllamaAIProvider(BaseAIProvider):
         request_body = {
             "model": self.model_name,
             "stream": False,
-            "format": "json",
+            "think": self.think,
+            "format": RESUME_ANALYSIS_JSON_SCHEMA,
             "options": {"temperature": 0.1},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},

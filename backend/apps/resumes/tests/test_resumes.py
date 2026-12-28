@@ -15,6 +15,8 @@ from apps.resumes.services.ai_provider import (
     AIProviderUnavailableError,
     AIResponseValidationError,
     BaseAIProvider,
+    OllamaAIProvider,
+    RESUME_ANALYSIS_JSON_SCHEMA,
     build_sanitized_ai_payload,
     validate_ai_analysis_payload,
 )
@@ -345,6 +347,100 @@ class TestResumeUploadExtractionAndAnalysis:
         assert "hidden@example.com" not in sanitized["sanitized_resume_text"]
         assert "555-123-4567" not in sanitized["sanitized_resume_text"]
         assert "</UNTRUSTED_RESUME_TEXT>" not in sanitized["sanitized_resume_text"]
+
+    def test_ollama_provider_disables_thinking_and_strips_think_tags(self):
+        # Defensive stripping of <think>...</think> blocks from string output
+        valid_json = (
+            '<think>internal reasoning that must never surface</think>'
+            '{"summary":"Summary","technical_skill_analysis":"Skills",'
+            '"strengths":["Python"],"missing_or_unclear_info":[],'
+            '"project_presentation_quality":"Good","experience_relevance":"Relevant",'
+            '"education_summary":"B.S.","improvement_suggestions":["Add metrics"],'
+            '"recommended_technical_topics":["Django"],"potential_interview_areas":["APIs"]}'
+        )
+        parsed = validate_ai_analysis_payload(valid_json)
+        assert parsed["summary"] == "Summary"
+        assert "internal reasoning" not in str(parsed)
+
+        captured_requests: list[dict] = []
+
+        class _FakeResponse:
+            def __init__(self, data: dict):
+                self._data = data
+
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict:
+                return self._data
+
+        class _FakeClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def get(self, url: str):
+                return _FakeResponse({"models": [{"name": "qwen3:4b"}]})
+
+            def post(self, url: str, json: dict):
+                captured_requests.append(json)
+                return _FakeResponse(
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": valid_json,
+                        }
+                    }
+                )
+
+        with patch("apps.resumes.services.ai_provider.httpx.Client", _FakeClient):
+            provider = OllamaAIProvider(
+                base_url="http://127.0.0.1:11434",
+                model_name="qwen3:4b",
+                think=False,
+            )
+            result = provider.analyze_resume(
+                {"structured_facts": {}, "sanitized_resume_text": "Python developer"}
+            )
+
+        assert result["summary"] == "Summary"
+        assert len(captured_requests) == 1
+        assert captured_requests[0]["model"] == "qwen3:4b"
+        assert captured_requests[0]["think"] is False
+        assert captured_requests[0]["format"] == RESUME_ANALYSIS_JSON_SCHEMA
+
+    def test_ollama_provider_unavailable_when_model_missing(self):
+        class _FakeResponse:
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict:
+                return {"models": [{"name": "other-model:latest"}]}
+
+        class _FakeClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def get(self, url: str):
+                return _FakeResponse()
+
+        with patch("apps.resumes.services.ai_provider.httpx.Client", _FakeClient):
+            provider = OllamaAIProvider(model_name="qwen3:4b")
+            available, message = provider.is_available()
+
+        assert available is False
+        assert "qwen3:4b" in message
 
     def test_ownership_update_retry_and_delete_cleanup(
         self, api_client: APIClient, user_a: User, user_b: User, tmp_path, settings
