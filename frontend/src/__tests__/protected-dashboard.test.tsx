@@ -31,6 +31,12 @@ vi.mock("@/services/resume.service", () => ({
   },
 }));
 
+vi.mock("@/services/interview.service", () => ({
+  interviewService: {
+    listSessions: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 const sampleUser: User = {
   id: "11111111-1111-1111-1111-111111111111",
   full_name: "Priya Sharma",

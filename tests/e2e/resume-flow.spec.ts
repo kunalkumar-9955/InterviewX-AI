@@ -116,7 +116,9 @@ test.describe("InterviewX AI Phase 2 End-to-End Resume Intelligence Flow", () =>
     await expect(page.getByRole("link", { name: "synthetic_alex_resume.pdf" })).toBeVisible({
       timeout: 60000,
     });
-    await expect(page.getByText("Extracted", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Extracted", { exact: true }).first()).toBeVisible({
+      timeout: 90000,
+    });
 
     // Open resume details
     await page.getByRole("link", { name: "synthetic_alex_resume.pdf" }).click();

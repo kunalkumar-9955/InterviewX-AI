@@ -25,19 +25,20 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/use-auth";
+import { interviewService } from "@/services/interview.service";
 import { resumeService } from "@/services/resume.service";
 
 const upcomingModules = [
   {
-    title: "AI Conversational Interviews",
+    title: "Real-Time Voice & Video",
     description:
-      "Interactive HR and technical interviews with live voice, two-way transcription, and adaptive probing.",
+      "Live audio-video interviews with two-way speech transcription and adaptive voice interaction.",
     icon: Mic,
   },
   {
     title: "Company Placement Simulation",
     description:
-      "Multi-round company-specific placement pipelines with answer evaluation and improvement reports.",
+      "Multi-round company-specific placement pipelines with weighted rubrics and readiness reports.",
     icon: Building2,
   },
   {
@@ -63,6 +64,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const profile = user?.profile;
   const [resumeCount, setResumeCount] = useState<number | null>(null);
+  const [interviewCount, setInterviewCount] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -73,6 +75,14 @@ export default function DashboardPage() {
       })
       .catch(() => {
         if (active) setResumeCount(null);
+      });
+    interviewService
+      .listSessions()
+      .then((items) => {
+        if (active) setInterviewCount(items.length);
+      })
+      .catch(() => {
+        if (active) setInterviewCount(null);
       });
     return () => {
       active = false;
@@ -87,14 +97,14 @@ export default function DashboardPage() {
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
                 <Badge variant="success">Account Active</Badge>
-                <Badge variant="secondary">Phase 2: Resume Intelligence</Badge>
+                <Badge variant="secondary">Phase 3: AI Interview Engine</Badge>
               </div>
               <h1 className="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
                 Welcome back, {user?.full_name}
               </h1>
               <p className="text-sm text-slate-400">
-                Your InterviewX AI workspace is ready. Upload resumes for structured extraction or
-                keep your candidate profile updated.
+                Upload resumes, configure dynamic AI interviews tailored to your background, and
+                review detailed post-interview evaluations.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -102,7 +112,7 @@ export default function DashboardPage() {
                 <Link href="/resumes">Manage Resumes</Link>
               </Button>
               <Button asChild>
-                <Link href="/profile">Edit Profile</Link>
+                <Link href="/interviews/new">Start AI Interview</Link>
               </Button>
             </div>
           </section>
@@ -117,7 +127,7 @@ export default function DashboardPage() {
                   </CardDescription>
                 </div>
                 <Button asChild variant="outline" size="sm">
-                  <Link href="/profile">Manage</Link>
+                  <Link href="/profile">Edit Profile</Link>
                 </Button>
               </CardHeader>
               <CardContent className="space-y-5">
@@ -195,44 +205,68 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="bg-slate-900/60">
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sky-400">
-                    <FileSearch className="h-4 w-4" aria-hidden="true" />
-                    <span className="text-xs font-semibold uppercase tracking-wider">
-                      Resume Intelligence
-                    </span>
+            <div className="space-y-6">
+              <Card className="bg-slate-900/60">
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sky-400">
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      <span className="text-xs font-semibold uppercase tracking-wider">
+                        AI Interview Engine
+                      </span>
+                    </div>
+                    <Badge variant="success">Available Now</Badge>
                   </div>
-                  <Badge variant="success">Available Now</Badge>
-                </div>
-                <CardTitle className="text-lg">Your Resumes</CardTitle>
-                <CardDescription>
-                  Upload PDF or DOCX resumes for structured fact extraction and AI analysis.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-slate-300">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-1">
-                  <p className="text-xs text-slate-400">Uploaded Resumes</p>
-                  <p className="text-2xl font-semibold text-slate-100">
-                    {resumeCount !== null ? resumeCount : "—"}
-                  </p>
-                </div>
-                <Button asChild className="w-full">
-                  <Link href="/resumes">
-                    Open Resume Management
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </Button>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <Sparkles className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                    Last Login
+                  <CardTitle className="text-lg">Dynamic Interviews</CardTitle>
+                  <CardDescription>
+                    Practice adaptive HR, technical, and behavioral interviews with AI personas.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm text-slate-300">
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-1">
+                    <p className="text-xs text-slate-400">Interview Sessions</p>
+                    <p className="text-2xl font-semibold text-slate-100">
+                      {interviewCount !== null ? interviewCount : "—"}
+                    </p>
                   </div>
-                  <p className="font-medium text-slate-100">{formatDate(user?.last_login)}</p>
-                </div>
-              </CardContent>
-            </Card>
+                  <Button asChild className="w-full">
+                    <Link href="/interviews">
+                      Open Interview Hub
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card className="bg-slate-900/60">
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sky-400">
+                      <FileSearch className="h-4 w-4" aria-hidden="true" />
+                      <span className="text-xs font-semibold uppercase tracking-wider">
+                        Resume Intelligence
+                      </span>
+                    </div>
+                    <Badge variant="success">Available Now</Badge>
+                  </div>
+                  <CardTitle className="text-lg">Your Resumes</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm text-slate-300">
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-1">
+                    <p className="text-xs text-slate-400">Uploaded Resumes</p>
+                    <p className="text-2xl font-semibold text-slate-100">
+                      {resumeCount !== null ? resumeCount : "—"}
+                    </p>
+                  </div>
+                  <Button asChild variant="outline" className="w-full">
+                    <Link href="/resumes">
+                      Open Resume Management
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
           </div>
 
           <section className="space-y-4">

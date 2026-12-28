@@ -4,6 +4,7 @@ InterviewX AI is an AI-powered interview preparation and company-based recruitme
 
 - **Phase 1 (Complete)**: Modular monolith foundation, PostgreSQL 18 custom `User`/`UserProfile`, JWT + `HttpOnly` refresh cookie authentication, protected dashboard, and profile management.
 - **Phase 2 (Complete)**: Resume Intelligence — private PDF/DOCX storage, PyMuPDF & python-docx text extraction (with scanned/OCR detection), deterministic structured fact extraction, editable candidate resume profiles, and pluggable AI resume analysis (Ollama-first with strict JSON schema validation and PII/prompt-injection safeguards).
+- **Phase 3 (Complete)**: Dynamic AI Interview Engine — configurable interview sessions (`hr`, `technical`, `behavioral`, `mixed`) and interviewer personas (`friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer`), resume-grounded dynamic question generation, natural multi-turn orchestration (`acknowledge`, `clarify`, `probe`, `challenge`, `transition`, `explain`), bounded context management, row-locked concurrency + duplicate-submission protection, pause/resume/end lifecycle, and post-interview evaluation.
 
 ---
 
@@ -25,6 +26,17 @@ InterviewX AI is an AI-powered interview preparation and company-based recruitme
   - Strips PII (email/phone) and neutralizes prompt-injection markers before AI inference, and validates AI output against a strict JSON Schema.
   - When Ollama or a model is unavailable, deterministic extraction succeeds and AI analysis is honestly marked `unavailable`.
 - **Frontend Resume Workspace (`/resumes`, `/resumes/[id]`)**: Drag-and-drop upload with real upload progress, processing/AI status badges, editable extracted profile, analysis viewer, retry action, and confirmed deletion.
+
+### Phase 3 — Dynamic AI Interview Engine
+- **Session Configuration (`/interviews/new`)**: Choose interview type (`hr`, `technical`, `behavioral`, `mixed`), interviewer persona (`friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer`), target job role, experience level, duration (`10`–`60` min), initial difficulty, optional focus topics, and an optional extracted resume owned by the current user.
+- **Natural Multi-Turn Orchestration (`apps.interviews`)**:
+  - Uses the shared `BaseAIProvider.chat_json` / `OllamaAIProvider` pipeline (verified live with `qwen3:4b`, `OLLAMA_THINK=False`) with strict JSON Schema validation and hidden internal assessments during active interviews.
+  - Supports structured response decisions (`acknowledge`, `clarify`, `probe`, `challenge`, `transition`, `explain`), follow-up caps, duplicate-question suppression, and adaptive difficulty adjustments.
+  - Bounded context construction omits resume PII (`personal_info`, emails, phone numbers) and isolates untrusted candidate text inside explicit delimiters.
+- **Safe Session Lifecycle & Recovery (`/interviews`, `/interviews/[id]`)**:
+  - Validated transitions across `draft`, `active`, `paused`, `completed`, and `cancelled` states.
+  - Row locking (`select_for_update`), `submission_id` idempotency, answer preservation on AI failure (`Retry Pending Turn`), pause/resume controls, end-interview confirmation, and post-interview evaluation summary revealed only after completion.
+  - Endpoint rate throttling (`INTERVIEW_AI_RATE_LIMIT`, default `30/minute`).
 
 ---
 
@@ -109,4 +121,5 @@ npm.cmd run test:e2e
 - [API Reference](docs/api.md)
 - [Database Schema](docs/database.md)
 - [Resume Intelligence & AI Setup](docs/resumes.md)
+- [Dynamic AI Interview Engine](docs/interviews.md)
 - [OS-Specific Setup Guide](docs/setup.md)

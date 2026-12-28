@@ -1,4 +1,4 @@
-# API Reference — InterviewX AI (Phase 1 & Phase 2)
+# API Reference — InterviewX AI (Phase 1 – Phase 3)
 
 Base URL: `http://127.0.0.1:8000/api/v1`
 
@@ -63,3 +63,50 @@ Ownership is enforced on both queryset (`user=request.user`) and object level (`
 ### 9. Check AI Provider Availability
 - **GET** `/api/v1/resumes/ai-status/`
 - **200 OK**: `{ "provider_name": "ollama", "model_name": "llama3.2", "available": false, "message": "..." }`.
+
+---
+
+## Phase 3: Dynamic AI Interview Engine (All Require `Bearer` JWT)
+
+Ownership is enforced on both queryset (`user=request.user`) and object level (`IsSessionOwner`). Accessing another user's session returns `404 Not Found`.
+
+### 1. Create Interview Session
+- **POST** `/api/v1/interviews/`
+- Body: `{ interview_type, persona, target_role, experience_level, duration_minutes, difficulty, focus_topics?, resume_id? }`
+- Validates that any `resume_id` belongs to the authenticated user and has `processing_status = "completed"`.
+- **201 Created**: Returns `InterviewSessionDetail` in `draft` status (`evaluation_summary` is `null`).
+
+### 2. List Interview History
+- **GET** `/api/v1/interviews/`
+- **200 OK**: `{ "sessions": [ ...InterviewSessionList ] }` ordered newest first.
+
+### 3. Retrieve Interview Session Details
+- **GET** `/api/v1/interviews/{session_id}/`
+- **200 OK**: Returns `InterviewSessionDetail` with public `turns` (never includes `internal_assessment` and hides `evaluation_summary` while not `completed`).
+
+### 4. Start Interview Session
+- **POST** `/api/v1/interviews/{session_id}/start/` (`InterviewAIThrottle`)
+- Transitions `draft` -> `active`, generates the opening AI question, creates Turn 1, and returns `InterviewSessionDetail` (`200 OK`).
+- Returns `400` for invalid state transition, `409` if locked, `503` if the AI provider fails/is unavailable.
+
+### 5. Retrieve Current Question
+- **GET** `/api/v1/interviews/{session_id}/current-question/`
+- **200 OK**: `{ session_id, status, current_stage, current_topic, current_difficulty, question_count, max_questions, current_question, current_question_type, turn }`.
+
+### 6. Submit Candidate Answer
+- **POST** `/api/v1/interviews/{session_id}/answer/` (`InterviewAIThrottle`)
+- Body: `{ "answer": "...", "submission_id": "..." }`
+- Persists `candidate_answer` atomically before invoking the AI provider, detects duplicate `submission_id` replays (`idempotent_replay: true`), validates structured AI turn JSON (`response_type`, `spoken_response`, `next_question`, `internal_assessment`, `difficulty_adjustment`, `evidence`, `conversation_state`), updates session state, and creates the next turn when the interview continues.
+- Returns `200 OK`: `{ session, latest_turn, idempotent_replay }`.
+- Returns `409` on concurrent processing/duplicate conflict or `503` on recoverable AI failure (preserving the candidate's submitted answer).
+
+### 7. Retry Pending Turn
+- **POST** `/api/v1/interviews/{session_id}/retry-turn/` (`InterviewAIThrottle`)
+- Re-runs AI response generation for a persisted candidate answer whose prior AI turn failed (`has_pending_answer = true`).
+- **200 OK**: `{ session, latest_turn }`.
+
+### 8. Pause / Resume / End / Cancel Interview
+- **POST** `/api/v1/interviews/{session_id}/pause/` (`active` -> `paused`)
+- **POST** `/api/v1/interviews/{session_id}/resume/` (`paused` -> `active`)
+- **POST** `/api/v1/interviews/{session_id}/end/` (`active` or `paused` -> `completed`; generates and reveals `evaluation_summary`)
+- **POST** `/api/v1/interviews/{session_id}/cancel/` (`draft`, `active`, or `paused` -> `cancelled`)

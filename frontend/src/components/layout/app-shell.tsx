@@ -3,7 +3,15 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileText, LayoutDashboard, LogOut, Menu, User as UserIcon, X } from "lucide-react";
+import {
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  User as UserIcon,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
@@ -24,6 +32,7 @@ function getInitials(name?: string): string {
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/resumes", label: "Resumes", icon: FileText },
+  { href: "/interviews", label: "Interviews", icon: MessageSquare },
   { href: "/profile", label: "Profile", icon: UserIcon },
 ];
 

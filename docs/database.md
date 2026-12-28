@@ -1,4 +1,4 @@
-# Database Schema — InterviewX AI (Phase 1 & Phase 2)
+# Database Schema — InterviewX AI (Phase 1 – Phase 3)
 
 Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 
@@ -68,4 +68,59 @@ Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 | `potential_interview_areas` | `JSONB` | List of strings |
 | `error_message` | `TEXT` | Sanitized unavailability/validation reason |
 | `analyzed_at` | `TIMESTAMPTZ` | Nullable timestamp |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+---
+
+## Phase 3 Tables (`apps.interviews`)
+
+### 1. `interview_sessions` (`InterviewSession`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `user_id` | `UUID` | `ForeignKey` -> `users.id` (`ON DELETE CASCADE`, indexed) |
+| `resume_id` | `UUID` | Nullable `ForeignKey` -> `resumes.id` (`ON DELETE SET NULL`) |
+| `interview_type` | `VARCHAR(20)` | `hr`, `technical`, `behavioral`, `mixed` |
+| `persona` | `VARCHAR(32)` | `friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer` |
+| `target_role` | `VARCHAR(150)` | Target job title/role |
+| `experience_level` | `VARCHAR(20)` | `intern`, `entry`, `mid`, `senior`, `lead` |
+| `duration_minutes` | `INTEGER` | Positive integer (`10`–`60` via API) |
+| `initial_difficulty` / `current_difficulty` | `VARCHAR(16)` | `easy`, `medium`, `hard` |
+| `focus_topics` | `JSONB` | List of optional focus topics |
+| `status` | `VARCHAR(20)` | Indexed; `draft`, `active`, `paused`, `completed`, `cancelled` |
+| `current_stage` | `VARCHAR(24)` | `opening`, `technical`, `projects`, `behavioral`, `situational`, `closing` |
+| `current_question` | `TEXT` | Active question text |
+| `current_question_type` | `VARCHAR(32)` | Active question classification |
+| `current_topic` | `VARCHAR(120)` | Active topic |
+| `topics_covered` / `topics_remaining` | `JSONB` | Ordered topic tracking lists |
+| `follow_up_count` | `INTEGER` | Consecutive follow-ups on current topic |
+| `question_count` / `max_questions` | `INTEGER` | Session progress counters |
+| `conversation_summary` | `TEXT` | Rolling bounded summary for context compression |
+| `is_processing_turn` | `BOOLEAN` | Concurrency guard flag |
+| `last_error` | `TEXT` | Sanitized recoverable AI/turn error message |
+| `evaluation_summary` | `JSONB` | Generated only when session transitions to `completed` |
+| `started_at` / `paused_at` / `ended_at` | `TIMESTAMPTZ` | Nullable lifecycle timestamps |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+### 2. `interview_turns` (`InterviewTurn`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `session_id` | `UUID` | `ForeignKey` -> `interview_sessions.id` (`ON DELETE CASCADE`, indexed) |
+| `turn_number` | `INTEGER` | Unique per session (`interview_turn_session_number_uniq`) |
+| `question_text` | `TEXT` | Question asked in this turn |
+| `question_type` | `VARCHAR(32)` | `opening`, `technical`, `behavioral`, `project`, `situational`, `clarification`, `follow_up`, `closing` |
+| `topic` | `VARCHAR(120)` | Turn topic |
+| `difficulty` | `VARCHAR(16)` | Turn difficulty (`easy`, `medium`, `hard`) |
+| `candidate_answer` | `TEXT` | Candidate response persisted prior to AI evaluation |
+| `answer_submission_id` | `VARCHAR(64)` | Indexed; unique per session when non-empty (`interview_turn_session_submission_uniq`) |
+| `answered_at` | `TIMESTAMPTZ` | Nullable submission timestamp |
+| `response_type` | `VARCHAR(24)` | `acknowledge`, `clarify`, `probe`, `challenge`, `transition`, `explain` |
+| `spoken_response` | `TEXT` | Candidate-visible interviewer response |
+| `next_question` | `TEXT` | Next dynamic question returned for the subsequent turn |
+| `internal_assessment` | `JSONB` | Hidden internal assessment notes (not exposed during active interview) |
+| `difficulty_adjustment` | `VARCHAR(20)` | `maintain`, `increase`, `decrease` |
+| `evidence` | `JSONB` | Grounded observations from the candidate's answer |
+| `provider_name` / `model_name` | `VARCHAR` | AI provider & model used for the turn |
+| `latency_ms` | `INTEGER` | Nullable AI turn latency in milliseconds |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |

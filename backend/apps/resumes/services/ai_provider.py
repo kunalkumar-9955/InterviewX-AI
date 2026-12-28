@@ -109,8 +109,8 @@ def build_sanitized_ai_payload(
     }
 
 
-def validate_ai_analysis_payload(payload: Any) -> dict[str, Any]:
-    """Parse (if string) and strictly validate AI output against RESUME_ANALYSIS_JSON_SCHEMA."""
+def validate_json_against_schema(payload: Any, schema: dict[str, Any]) -> dict[str, Any]:
+    """Parse (if string) and strictly validate AI output against the given JSON schema."""
     parsed = payload
     if isinstance(payload, str):
         # Strip any accidental <think>...</think> reasoning block defensively before parsing JSON
@@ -126,11 +126,16 @@ def validate_ai_analysis_payload(payload: Any) -> dict[str, Any]:
         raise AIResponseValidationError("AI provider response must be a JSON object.")
 
     try:
-        jsonschema.validate(instance=parsed, schema=RESUME_ANALYSIS_JSON_SCHEMA)
+        jsonschema.validate(instance=parsed, schema=schema)
     except jsonschema.ValidationError as exc:
         raise AIResponseValidationError("AI provider response failed schema validation.") from exc
 
     return parsed
+
+
+def validate_ai_analysis_payload(payload: Any) -> dict[str, Any]:
+    """Parse (if string) and strictly validate AI output against RESUME_ANALYSIS_JSON_SCHEMA."""
+    return validate_json_against_schema(payload, RESUME_ANALYSIS_JSON_SCHEMA)
 
 
 class BaseAIProvider(ABC):
@@ -142,6 +147,16 @@ class BaseAIProvider(ABC):
     @abstractmethod
     def is_available(self) -> tuple[bool, str]:
         """Return (available, user_safe_reason)."""
+
+    def chat_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        json_schema: dict[str, Any],
+        temperature: float = 0.2,
+    ) -> dict[str, Any]:
+        """Generate structured JSON output validated against json_schema."""
+        raise NotImplementedError
 
     @abstractmethod
     def analyze_resume(self, sanitized_payload: dict[str, Any]) -> dict[str, Any]:
@@ -158,6 +173,15 @@ class DisabledAIProvider(BaseAIProvider):
 
     def is_available(self) -> tuple[bool, str]:
         return False, self._reason
+
+    def chat_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        json_schema: dict[str, Any],
+        temperature: float = 0.2,
+    ) -> dict[str, Any]:
+        raise AIProviderUnavailableError(self._reason)
 
     def analyze_resume(self, sanitized_payload: dict[str, Any]) -> dict[str, Any]:
         raise AIProviderUnavailableError(self._reason)
@@ -216,27 +240,25 @@ class OllamaAIProvider(BaseAIProvider):
 
         return True, "Ollama model is available."
 
-    def analyze_resume(self, sanitized_payload: dict[str, Any]) -> dict[str, Any]:
+    def chat_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        json_schema: dict[str, Any],
+        temperature: float = 0.2,
+    ) -> dict[str, Any]:
         available, reason = self.is_available()
         if not available:
             raise AIProviderUnavailableError(reason)
-
-        user_prompt = (
-            "Analyze the following candidate resume data and return the JSON analysis.\n\n"
-            f"STRUCTURED_FACTS:\n{json.dumps(sanitized_payload['structured_facts'], ensure_ascii=False)}\n\n"
-            "<UNTRUSTED_RESUME_TEXT>\n"
-            f"{sanitized_payload['sanitized_resume_text']}\n"
-            "</UNTRUSTED_RESUME_TEXT>"
-        )
 
         request_body = {
             "model": self.model_name,
             "stream": False,
             "think": self.think,
-            "format": RESUME_ANALYSIS_JSON_SCHEMA,
-            "options": {"temperature": 0.1},
+            "format": json_schema,
+            "options": {"temperature": temperature},
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
         }
@@ -249,10 +271,25 @@ class OllamaAIProvider(BaseAIProvider):
         except httpx.TimeoutException as exc:
             raise AIProviderUnavailableError("Local AI model request timed out.") from exc
         except Exception as exc:
-            raise AIProviderUnavailableError("Unable to complete local AI analysis request.") from exc
+            raise AIProviderUnavailableError("Unable to complete local AI request.") from exc
 
         raw_content = (body.get("message") or {}).get("content", "")
-        return validate_ai_analysis_payload(raw_content)
+        return validate_json_against_schema(raw_content, json_schema)
+
+    def analyze_resume(self, sanitized_payload: dict[str, Any]) -> dict[str, Any]:
+        user_prompt = (
+            "Analyze the following candidate resume data and return the JSON analysis.\n\n"
+            f"STRUCTURED_FACTS:\n{json.dumps(sanitized_payload['structured_facts'], ensure_ascii=False)}\n\n"
+            "<UNTRUSTED_RESUME_TEXT>\n"
+            f"{sanitized_payload['sanitized_resume_text']}\n"
+            "</UNTRUSTED_RESUME_TEXT>"
+        )
+        return self.chat_json(
+            system_prompt=SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            json_schema=RESUME_ANALYSIS_JSON_SCHEMA,
+            temperature=0.1,
+        )
 
 
 def get_ai_provider() -> BaseAIProvider:

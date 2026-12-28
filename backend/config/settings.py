@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "apps.common",
     "apps.users",
     "apps.resumes",
+    "apps.interviews",
 ]
 
 MIDDLEWARE = [
@@ -153,6 +154,9 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": (
         "django_filters.rest_framework.DjangoFilterBackend",
     ),
+    "DEFAULT_THROTTLE_RATES": {
+        "interview_ai": os.getenv("INTERVIEW_AI_RATE_LIMIT", "30/minute"),
+    },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.common.exceptions.custom_exception_handler",
     "DEFAULT_RENDERER_CLASSES": (
