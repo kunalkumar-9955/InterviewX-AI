@@ -32,6 +32,7 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 INSTALLED_APPS = [
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -39,6 +40,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     # Third-party
+    "channels",
     "corsheaders",
     "django_filters",
     "rest_framework",
@@ -50,6 +52,7 @@ INSTALLED_APPS = [
     "apps.users",
     "apps.resumes",
     "apps.interviews",
+    "apps.voice",
 ]
 
 MIDDLEWARE = [
@@ -82,6 +85,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels.layers.InMemoryChannelLayer",
+    }
+}
 
 DATABASES = {
     "default": {
@@ -142,6 +151,20 @@ OLLAMA_THINK = _env_bool("OLLAMA_THINK", default=False)
 AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", "90"))
 AI_ALLOW_EXTERNAL_PROVIDER = _env_bool("AI_ALLOW_EXTERNAL_PROVIDER", default=False)
 
+# Phase 4: Voice & Real-Time Speech settings
+VOICE_ENABLED = _env_bool("VOICE_ENABLED", default=True)
+VOICE_STT_PROVIDER = os.getenv("VOICE_STT_PROVIDER", "local_vosk").strip().lower()
+VOICE_VOSK_MODEL_PATH = os.getenv(
+    "VOICE_VOSK_MODEL_PATH",
+    str(PRIVATE_STORAGE_ROOT / "models" / "vosk-model-small-en-us-0.15"),
+)
+VOICE_TTS_PROVIDER = os.getenv("VOICE_TTS_PROVIDER", "edge_tts").strip().lower()
+VOICE_TTS_FALLBACK_PROVIDER = os.getenv("VOICE_TTS_FALLBACK_PROVIDER", "local_sapi").strip().lower()
+VOICE_TTS_ALLOW_EXTERNAL_PROVIDER = _env_bool("VOICE_TTS_ALLOW_EXTERNAL_PROVIDER", default=True)
+VOICE_TTS_TIMEOUT_SECONDS = int(os.getenv("VOICE_TTS_TIMEOUT_SECONDS", "25"))
+VOICE_MAX_AUDIO_CHUNK_BYTES = int(os.getenv("VOICE_MAX_AUDIO_CHUNK_BYTES", "65536"))
+VOICE_AUDIO_SAMPLE_RATE = int(os.getenv("VOICE_AUDIO_SAMPLE_RATE", "16000"))
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
@@ -156,6 +179,7 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_THROTTLE_RATES": {
         "interview_ai": os.getenv("INTERVIEW_AI_RATE_LIMIT", "30/minute"),
+        "interview_tts": os.getenv("VOICE_TTS_RATE_LIMIT", "60/minute"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.common.exceptions.custom_exception_handler",

@@ -13,7 +13,6 @@ import {
   Pause,
   Play,
   RefreshCw,
-  Send,
   Square,
   User as UserIcon,
 } from "lucide-react";
@@ -25,12 +24,13 @@ import {
   InterviewStatusBadge,
   PERSONA_LABELS,
 } from "@/components/interviews/interview-badges";
+import { VoiceInterviewPanel } from "@/components/interviews/voice-interview-panel";
 import { AppShell } from "@/components/layout/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
+import { useVoiceInterview } from "@/hooks/use-voice-interview";
 import { extractApiError } from "@/lib/api-client";
 import { interviewService } from "@/services/interview.service";
 import type { InterviewSessionDetail } from "@/types/interview";
@@ -50,12 +50,26 @@ export default function InterviewRoomPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [answerDraft, setAnswerDraft] = useState("");
   const [submissionId, setSubmissionId] = useState<string>(() => newSubmissionId());
   const [isSubmittingAnswer, setIsSubmittingAnswer] = useState(false);
   const [isMutatingStatus, setIsMutatingStatus] = useState(false);
   const [turnError, setTurnError] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+
+  const voice = useVoiceInterview({
+    sessionId,
+    session,
+    onSessionUpdate: (updated) => {
+      setSession(updated);
+      setIsMutatingStatus(false);
+      setIsSubmittingAnswer(false);
+    },
+    onErrorMessage: (msg) => {
+      if (msg) setTurnError(msg);
+      setIsMutatingStatus(false);
+      setIsSubmittingAnswer(false);
+    },
+  });
 
   const loadSession = useCallback(async () => {
     if (!sessionId) return;
@@ -79,6 +93,10 @@ export default function InterviewRoomPage() {
     if (!sessionId) return;
     setIsMutatingStatus(true);
     setTurnError(null);
+    if (voice.wsConnected && (await voice.startInterviewVoice())) {
+      toast.success("Interview starting...");
+      return;
+    }
     try {
       const updated = await interviewService.startSession(sessionId);
       setSession(updated);
@@ -92,21 +110,28 @@ export default function InterviewRoomPage() {
     }
   }
 
-  async function handleSubmitAnswer(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleVoiceOrHttpAnswer(explicitText?: string) {
     if (!sessionId || !session) return;
-    if (answerDraft.trim().length < 2) {
-      setTurnError("Please write a response before submitting.");
+    const textToSend = (
+      explicitText ?? `${voice.candidateFinalText} ${voice.candidateInterimText}`
+    ).trim();
+    if (textToSend.length < 2) {
+      setTurnError("Please speak or write a response before submitting.");
       return;
     }
 
     setTurnError(null);
     setIsSubmittingAnswer(true);
 
+    if (voice.wsConnected) {
+      const ok = await voice.finishAnswer(textToSend);
+      if (ok) return;
+    }
+
     try {
-      const res = await interviewService.submitAnswer(sessionId, answerDraft, submissionId);
+      const res = await interviewService.submitAnswer(sessionId, textToSend, submissionId);
       setSession(res.session);
-      setAnswerDraft("");
+      voice.setCandidateFinalText("");
       setSubmissionId(newSubmissionId());
       if (res.session.status === "completed") {
         toast.success("Interview completed! Evaluation summary is ready.");
@@ -115,7 +140,6 @@ export default function InterviewRoomPage() {
       const { message } = extractApiError(err, "Unable to process your answer.");
       setTurnError(message);
       toast.error(message);
-      // Reload session so if answer was persisted while AI failed, pending-retry banner appears
       void loadSession();
     } finally {
       setIsSubmittingAnswer(false);
@@ -126,10 +150,13 @@ export default function InterviewRoomPage() {
     if (!sessionId) return;
     setTurnError(null);
     setIsSubmittingAnswer(true);
+    if (voice.wsConnected && (await voice.retryTurnVoice())) {
+      return;
+    }
     try {
       const res = await interviewService.retryPendingTurn(sessionId);
       setSession(res.session);
-      setAnswerDraft("");
+      voice.setCandidateFinalText("");
       setSubmissionId(newSubmissionId());
       toast.success("AI interviewer responded.");
     } catch (err) {
@@ -145,6 +172,10 @@ export default function InterviewRoomPage() {
     if (!sessionId) return;
     setIsMutatingStatus(true);
     setTurnError(null);
+    if (voice.wsConnected && (await voice.pauseInterviewVoice())) {
+      toast.success("Interview paused.");
+      return;
+    }
     try {
       const updated = await interviewService.pauseSession(sessionId);
       setSession(updated);
@@ -161,6 +192,10 @@ export default function InterviewRoomPage() {
     if (!sessionId) return;
     setIsMutatingStatus(true);
     setTurnError(null);
+    if (voice.wsConnected && (await voice.resumeInterviewVoice())) {
+      toast.success("Interview resumed.");
+      return;
+    }
     try {
       const updated = await interviewService.resumeSession(sessionId);
       setSession(updated);
@@ -177,10 +212,14 @@ export default function InterviewRoomPage() {
     if (!sessionId) return;
     setIsMutatingStatus(true);
     setTurnError(null);
+    setConfirmEnd(false);
+    if (voice.wsConnected && (await voice.endInterviewVoice())) {
+      toast.success("Interview completed.");
+      return;
+    }
     try {
       const updated = await interviewService.endSession(sessionId);
       setSession(updated);
-      setConfirmEnd(false);
       toast.success("Interview completed.");
     } catch (err) {
       const { message } = extractApiError(err, "Unable to end interview.");
@@ -206,7 +245,6 @@ export default function InterviewRoomPage() {
   }
 
   const completedTurns = (session?.turns ?? []).filter((t) => Boolean(t.spoken_response));
-  const activeTurn = (session?.turns ?? []).find((t) => !t.spoken_response) ?? null;
   const progressPct = session
     ? Math.min(100, Math.round((session.question_count / Math.max(1, session.max_questions)) * 100))
     : 0;
@@ -369,15 +407,52 @@ export default function InterviewRoomPage() {
               ) : null}
 
               {session.status === "draft" ? (
-                <Card className="bg-slate-900/60">
-                  <CardHeader>
-                    <CardTitle>Interview Preparation Summary</CardTitle>
-                    <CardDescription>
-                      Start the interview when ready. Questions are generated dynamically from your
-                      configuration and resume.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
+                <>
+                  <VoiceInterviewPanel
+                    session={session}
+                    voiceState={voice.voiceState}
+                    wsConnected={voice.wsConnected}
+                    reconnectAttempt={voice.reconnectAttempt}
+                    micPermission={voice.micPermission}
+                    micLabel={voice.micLabel}
+                    speakerReady={voice.speakerReady}
+                    browserSpeechSupported={voice.browserSpeechSupported}
+                    selectedSttMode={voice.selectedSttMode}
+                    onChangeSttMode={voice.setSelectedSttMode}
+                    autoListenAfterQuestion={voice.autoListenAfterQuestion}
+                    onToggleAutoListen={voice.setAutoListenAfterQuestion}
+                    isMicMuted={voice.isMicMuted}
+                    audioLevel={voice.audioLevel}
+                    silenceSeconds={voice.silenceSeconds}
+                    isTabHidden={voice.isTabHidden}
+                    liveAiTranscript={voice.liveAiTranscript}
+                    isAiSpeaking={voice.isAiSpeaking}
+                    activeTtsProvider={voice.activeTtsProvider}
+                    activeVoiceName={voice.activeVoiceName}
+                    candidateFinalText={voice.candidateFinalText}
+                    onChangeCandidateFinalText={voice.setCandidateFinalText}
+                    candidateInterimText={voice.candidateInterimText}
+                    transcriptHistory={voice.transcriptHistory}
+                    voiceError={voice.voiceError}
+                    cameraEnabled={voice.cameraEnabled}
+                    cameraStream={voice.cameraStream}
+                    onCheckDevices={() => void voice.checkMediaDevices()}
+                    onToggleMic={() => void voice.toggleMic()}
+                    onRepeatQuestion={() => void voice.repeatQuestion()}
+                    onStopAiAudio={voice.stopAiAudio}
+                    onFinishAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
+                    onToggleCamera={() => void voice.toggleCamera()}
+                  />
+                  <Card className="bg-slate-900/60">
+                    <CardHeader>
+                      <CardTitle>Interview Preparation Summary</CardTitle>
+                      <CardDescription>
+                        Verify your microphone and speakers above, then start the interview when
+                        ready. Questions are generated dynamically from your configuration and
+                        resume.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
                     <div className="flex flex-wrap gap-2">
                       {(session.focus_topics || []).map((topic) => (
                         <Badge key={topic} variant="secondary">
@@ -414,6 +489,7 @@ export default function InterviewRoomPage() {
                     </div>
                   </CardContent>
                 </Card>
+                </>
               ) : null}
 
               {completedTurns.length > 0 ? (
@@ -475,100 +551,82 @@ export default function InterviewRoomPage() {
               ) : null}
 
               {session.status === "active" || session.status === "paused" ? (
-                <Card className="border-sky-500/30 bg-slate-900/70">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-lg">
-                      <MessageSquare className="h-5 w-5 text-sky-400" aria-hidden="true" />
-                      Current Question
-                    </CardTitle>
-                    <CardDescription>
-                      {PERSONA_LABELS[session.persona]} &bull;{" "}
-                      {activeTurn?.topic || session.current_topic || "Interview"}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-5">
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-4">
-                      <p className="text-base leading-relaxed text-slate-100">
-                        {activeTurn?.question_text || session.current_question}
-                      </p>
-                    </div>
+                <>
+                  <VoiceInterviewPanel
+                    session={session}
+                    voiceState={voice.voiceState}
+                    wsConnected={voice.wsConnected}
+                    reconnectAttempt={voice.reconnectAttempt}
+                    micPermission={voice.micPermission}
+                    micLabel={voice.micLabel}
+                    speakerReady={voice.speakerReady}
+                    browserSpeechSupported={voice.browserSpeechSupported}
+                    selectedSttMode={voice.selectedSttMode}
+                    onChangeSttMode={voice.setSelectedSttMode}
+                    autoListenAfterQuestion={voice.autoListenAfterQuestion}
+                    onToggleAutoListen={voice.setAutoListenAfterQuestion}
+                    isMicMuted={voice.isMicMuted}
+                    audioLevel={voice.audioLevel}
+                    silenceSeconds={voice.silenceSeconds}
+                    isTabHidden={voice.isTabHidden}
+                    liveAiTranscript={voice.liveAiTranscript}
+                    isAiSpeaking={voice.isAiSpeaking}
+                    activeTtsProvider={voice.activeTtsProvider}
+                    activeVoiceName={voice.activeVoiceName}
+                    candidateFinalText={voice.candidateFinalText}
+                    onChangeCandidateFinalText={voice.setCandidateFinalText}
+                    candidateInterimText={voice.candidateInterimText}
+                    transcriptHistory={voice.transcriptHistory}
+                    voiceError={voice.voiceError}
+                    cameraEnabled={voice.cameraEnabled}
+                    cameraStream={voice.cameraStream}
+                    onCheckDevices={() => void voice.checkMediaDevices()}
+                    onToggleMic={() => void voice.toggleMic()}
+                    onRepeatQuestion={() => void voice.repeatQuestion()}
+                    onStopAiAudio={voice.stopAiAudio}
+                    onFinishAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
+                    onToggleCamera={() => void voice.toggleCamera()}
+                  />
 
-                    {session.has_pending_answer ? (
-                      <div
-                        role="status"
-                        className="flex flex-col gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="flex items-start gap-2.5 text-sm text-amber-200">
-                          <AlertTriangle
-                            className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
-                            aria-hidden="true"
-                          />
-                          <div>
-                            <p className="font-medium">Your answer is saved safely</p>
-                            <p className="text-xs text-amber-100/80">
-                              The AI interviewer did not finish responding. Click Retry to generate
-                              the next turn without re-entering your answer.
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={isSubmittingAnswer || session.status !== "active"}
-                          onClick={() => void handleRetryTurn()}
-                          className="shrink-0"
+                  {session.has_pending_answer ? (
+                    <Card className="border-amber-500/40 bg-slate-900/70">
+                      <CardContent className="p-4">
+                        <div
+                          role="status"
+                          className="flex flex-col gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          <RefreshCw
-                            className={`h-4 w-4 ${isSubmittingAnswer ? "animate-spin" : ""}`}
-                            aria-hidden="true"
-                          />
-                          Retry AI Response
-                        </Button>
-                      </div>
-                    ) : (
-                      <form onSubmit={handleSubmitAnswer} className="space-y-3">
-                        <Textarea
-                          aria-label="Your interview answer"
-                          rows={5}
-                          disabled={session.status !== "active" || isSubmittingAnswer}
-                          value={answerDraft}
-                          onChange={(e) => setAnswerDraft(e.target.value)}
-                          placeholder={
-                            session.status === "paused"
-                              ? "Interview is paused. Click Resume above to continue answering."
-                              : "Write your detailed response here..."
-                          }
-                        />
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="text-xs text-slate-400">
-                            Take your time. Multi-sentence answers with concrete examples work best.
-                          </p>
+                          <div className="flex items-start gap-2.5 text-sm text-amber-200">
+                            <AlertTriangle
+                              className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                              aria-hidden="true"
+                            />
+                            <div>
+                              <p className="font-medium">Your answer is saved safely</p>
+                              <p className="text-xs text-amber-100/80">
+                                The AI interviewer did not finish responding. Click Retry to
+                                generate the next turn without re-entering your answer.
+                              </p>
+                            </div>
+                          </div>
                           <Button
-                            type="submit"
-                            disabled={
-                              session.status !== "active" ||
-                              isSubmittingAnswer ||
-                              answerDraft.trim().length < 2
-                            }
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isSubmittingAnswer || session.status !== "active"}
+                            onClick={() => void handleRetryTurn()}
+                            className="shrink-0"
                           >
-                            {isSubmittingAnswer ? (
-                              <>
-                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                                Interviewer thinking...
-                              </>
-                            ) : (
-                              <>
-                                <Send className="h-4 w-4" aria-hidden="true" />
-                                Submit Answer
-                              </>
-                            )}
+                            <RefreshCw
+                              className={`h-4 w-4 ${isSubmittingAnswer ? "animate-spin" : ""}`}
+                              aria-hidden="true"
+                            />
+                            Retry AI Response
                           </Button>
                         </div>
-                      </form>
-                    )}
-                  </CardContent>
-                </Card>
+                      </CardContent>
+                    </Card>
+                  ) : null}
+                </>
               ) : null}
 
               {session.status === "completed" && session.evaluation_summary ? (

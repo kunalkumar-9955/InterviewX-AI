@@ -5,6 +5,7 @@ InterviewX AI is an AI-powered interview preparation and company-based recruitme
 - **Phase 1 (Complete)**: Modular monolith foundation, PostgreSQL 18 custom `User`/`UserProfile`, JWT + `HttpOnly` refresh cookie authentication, protected dashboard, and profile management.
 - **Phase 2 (Complete)**: Resume Intelligence — private PDF/DOCX storage, PyMuPDF & python-docx text extraction (with scanned/OCR detection), deterministic structured fact extraction, editable candidate resume profiles, and pluggable AI resume analysis (Ollama-first with strict JSON schema validation and PII/prompt-injection safeguards).
 - **Phase 3 (Complete)**: Dynamic AI Interview Engine — configurable interview sessions (`hr`, `technical`, `behavioral`, `mixed`) and interviewer personas (`friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer`), resume-grounded dynamic question generation, natural multi-turn orchestration (`acknowledge`, `clarify`, `probe`, `challenge`, `transition`, `explain`), bounded context management, row-locked concurrency + duplicate-submission protection, pause/resume/end lifecycle, and post-interview evaluation.
+- **Phase 4 (Complete)**: Real-Time Voice & Video Interview — Django Channels + Daphne ASGI WebSockets (`/ws/interviews/<session_id>/`), natural English neural TTS (`edge-tts` with exact `WordBoundary` sync + offline Windows SAPI fallback), real-time local offline STT (`vosk` 16kHz PCM streaming + browser `SpeechRecognition` adapter), synchronized partial/final AI & candidate transcripts, device/permission diagnostics, optional self-view camera preview, and Phase 3 turn preservation/recovery.
 
 ---
 
@@ -38,12 +39,19 @@ InterviewX AI is an AI-powered interview preparation and company-based recruitme
   - Row locking (`select_for_update`), `submission_id` idempotency, answer preservation on AI failure (`Retry Pending Turn`), pause/resume controls, end-interview confirmation, and post-interview evaluation summary revealed only after completion.
   - Endpoint rate throttling (`INTERVIEW_AI_RATE_LIMIT`, default `30/minute`).
 
+### Phase 4 — Real-Time Voice Interview
+- **Pluggable Speech Providers (`apps.voice`)**:
+  - **STT**: `LocalVoskSTTProvider` (100% offline 16kHz PCM streaming via `vosk`) and `BrowserSTTAdapter` (`SpeechRecognition` adapter) behind `STTProviderFactory`.
+  - **TTS**: `EdgeTTSProvider` (natural neural English voices matched by persona with millisecond `WordBoundary` alignment + bounded audio cache) and `LocalSapiTTSProvider` (offline Windows `System.Speech` WAV fallback) behind `TTSProviderFactory`.
+- **Authenticated ASGI WebSockets (`channels` + `daphne`)**: JWT auth handshake, session ownership enforcement, monotonic event sequencing, stale turn guards, token refresh support, and automatic exponential-backoff reconnects.
+- **Real-Time Interview Room (`/interviews/[id]`)**: Mic & speaker verification, live RMS audio level bar, silence detection, progressive word-synced AI transcript during speech, live partial & final candidate speech recognition, **Finish Answer**, **Repeat Question**, **Stop Audio**, optional local self-view camera preview (zero proctoring/recording), and typed fallback.
+
 ---
 
 ## Technology Stack
 
 - **Frontend**: Next.js 15 (App Router), TypeScript, Tailwind CSS, shadcn/ui, React Hook Form, Zod, TanStack Query, Axios, Lucide React, Sonner
-- **Backend**: Python 3.13+ (verified on `3.15.2`), Django 5.2 LTS, Django REST Framework, Simple JWT, django-cors-headers, django-filter, drf-spectacular, python-dotenv, PyMuPDF, python-docx, httpx, jsonschema
+- **Backend**: Python 3.13+ (verified on `3.15.2`), Django 5.2 LTS, Django Channels + Daphne (ASGI), Django REST Framework, Simple JWT, django-cors-headers, django-filter, drf-spectacular, python-dotenv, PyMuPDF, python-docx, httpx, jsonschema, edge-tts, vosk
 - **Database**: PostgreSQL 18, psycopg 3
 - **AI Provider (Optional Local)**: Ollama (`OLLAMA_BASE_URL`, `OLLAMA_MODEL`)
 - **Testing**: pytest, pytest-django, pytest-cov, Vitest, React Testing Library, Playwright
@@ -81,11 +89,12 @@ InterviewX AI is an AI-powered interview preparation and company-based recruitme
 
 ## Running Locally
 
-- **Backend (`http://127.0.0.1:8000`)**:
+- **Backend (`http://127.0.0.1:8000` — HTTP + WebSockets via Daphne ASGI)**:
   ```bash
   cd backend
-  .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+  .\.venv\Scripts\daphne.exe -b 127.0.0.1 -p 8000 config.asgi:application
   ```
+  > Or `manage.py runserver 127.0.0.1:8000` (runs Daphne ASGI automatically when `"daphne"` is in `INSTALLED_APPS`).
 
 - **Frontend (`http://127.0.0.1:3000`)**:
   ```bash
@@ -122,4 +131,5 @@ npm.cmd run test:e2e
 - [Database Schema](docs/database.md)
 - [Resume Intelligence & AI Setup](docs/resumes.md)
 - [Dynamic AI Interview Engine](docs/interviews.md)
+- [Real-Time Voice & Speech Guide](docs/voice.md)
 - [OS-Specific Setup Guide](docs/setup.md)

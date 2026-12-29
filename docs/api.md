@@ -1,4 +1,4 @@
-# API Reference — InterviewX AI (Phase 1 – Phase 3)
+# API Reference — InterviewX AI (Phase 1 – Phase 4)
 
 Base URL: `http://127.0.0.1:8000/api/v1`
 
@@ -110,3 +110,19 @@ Ownership is enforced on both queryset (`user=request.user`) and object level (`
 - **POST** `/api/v1/interviews/{session_id}/resume/` (`paused` -> `active`)
 - **POST** `/api/v1/interviews/{session_id}/end/` (`active` or `paused` -> `completed`; generates and reveals `evaluation_summary`)
 - **POST** `/api/v1/interviews/{session_id}/cancel/` (`draft`, `active`, or `paused` -> `cancelled`)
+
+---
+
+## Phase 4: Real-Time Voice & Speech (REST + WebSockets)
+
+### REST Endpoints (`/api/v1/voice/`, Require `Bearer` JWT)
+
+1. **`GET /api/v1/voice/health/`** — Returns availability and configuration status for `local_vosk`, `browser_web_speech`, `edge_tts`, and `local_sapi`.
+2. **`POST /api/v1/voice/tts/`** (`VoiceTTSThrottle`, `60/minute`) — Synthesizes speech for an owned `session_id` + `text`, returning `audio_base64`, `mime_type`, `provider`, `voice`, `latency_ms`, and `word_boundaries`.
+3. **`GET /api/v1/voice/sessions/{session_id}/transcripts/`** (`IsVoiceSessionOwner`) — Returns ordered `transcript_segments`, recent `audio_sessions`, and `recent_events`. Cross-user requests return `404 Not Found`.
+
+### WebSocket Endpoint: `ws://127.0.0.1:8000/ws/interviews/{session_id}/`
+
+- **Authentication**: First frame must be `{"type": "auth", "token": "<access_jwt>"}` within `10s`. Unauthenticated or unowned connections close with `4401` / `4403`. Supports `{"type": "auth.refresh", "token": "<new_jwt>"}`.
+- **Client Events**: `interview.start`, `tts.repeat`, `tts.stop`, `candidate.audio.started`, binary PCM16 mono 16kHz frames (or `candidate.audio.chunk`), `candidate.audio.stopped`, `candidate.transcript.partial`, `candidate.transcript.final`, `candidate.answer.complete`, `interview.retry_turn`, `interview.pause`, `interview.resume`, `interview.end`, `ping`.
+- **Server Events**: `interview.connected`, `interview.started`, `ai.thinking`, `ai.transcript.partial`, `ai.audio.started` (with `word_boundaries`), `ai.audio.chunk`, `ai.audio.completed`, `ai.transcript.final`, `candidate.audio.started`, `candidate.transcript.partial`, `candidate.transcript.final`, `candidate.answer.completed`, `interview.turn.updated`, `interview.paused`, `interview.resumed`, `interview.error`, `interview.completed`, `pong`.

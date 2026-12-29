@@ -1,4 +1,4 @@
-# Database Schema — InterviewX AI (Phase 1 – Phase 3)
+# Database Schema — InterviewX AI (Phase 1 – Phase 4)
 
 Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 
@@ -123,4 +123,47 @@ Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 | `evidence` | `JSONB` | Grounded observations from the candidate's answer |
 | `provider_name` / `model_name` | `VARCHAR` | AI provider & model used for the turn |
 | `latency_ms` | `INTEGER` | Nullable AI turn latency in milliseconds |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+---
+
+## Phase 4 Tables (`apps.voice`)
+
+### 1. `voice_transcript_segments` (`TranscriptSegment`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `interview_session_id` | `UUID` | `ForeignKey` -> `interview_sessions.id` (`ON DELETE CASCADE`, indexed) |
+| `interview_turn_id` | `UUID` | Nullable `ForeignKey` -> `interview_turns.id` (`ON DELETE CASCADE`, indexed) |
+| `speaker` | `VARCHAR(20)` | `ai` or `candidate` |
+| `text` | `TEXT` | Normalized transcript segment text |
+| `timestamp` | `TIMESTAMPTZ` | Indexed event timestamp |
+| `segment_type` | `VARCHAR(24)` | `question`, `response`, `answer`, `acknowledgement`, `closing` |
+| `is_final` | `BOOLEAN` | Indexed partial vs final flag |
+| `sequence_number` | `INTEGER` | Indexed ordering sequence within session |
+| `client_event_id` | `VARCHAR(64)` | Indexed; unique per session when non-empty (`voice_transcript_session_event_uniq`) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+### 2. `voice_audio_sessions` (`AudioSession`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `interview_session_id` | `UUID` | `ForeignKey` -> `interview_sessions.id` (`ON DELETE CASCADE`, indexed) |
+| `provider` | `VARCHAR(100)` | Combined `<stt_provider>+<tts_provider>` summary |
+| `stt_provider` / `tts_provider` | `VARCHAR(50)` | Active speech providers for connection |
+| `status` | `VARCHAR(20)` | Indexed; `initializing`, `active`, `paused`, `ended`, `error` |
+| `started_at` / `ended_at` | `TIMESTAMPTZ` | Session lifecycle timestamps |
+| `configuration_metadata` | `JSONB` | Non-PII audio configuration (e.g. `sample_rate`) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+### 3. `voice_events` (`VoiceEvent`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `interview_session_id` | `UUID` | `ForeignKey` -> `interview_sessions.id` (`ON DELETE CASCADE`, indexed) |
+| `interview_turn_id` | `UUID` | Nullable `ForeignKey` -> `interview_turns.id` (`ON DELETE SET NULL`) |
+| `event_type` | `VARCHAR(64)` | Indexed event name |
+| `sequence_number` | `INTEGER` | Indexed monotonic WebSocket sequence |
+| `timestamp` | `TIMESTAMPTZ` | Indexed event timestamp |
+| `metadata` | `JSONB` | Event diagnostics (never stores raw audio or PII) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
