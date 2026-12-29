@@ -126,3 +126,37 @@ Ownership is enforced on both queryset (`user=request.user`) and object level (`
 - **Authentication**: First frame must be `{"type": "auth", "token": "<access_jwt>"}` within `10s`. Unauthenticated or unowned connections close with `4401` / `4403`. Supports `{"type": "auth.refresh", "token": "<new_jwt>"}`.
 - **Client Events**: `interview.start`, `tts.repeat`, `tts.stop`, `candidate.audio.started`, binary PCM16 mono 16kHz frames (or `candidate.audio.chunk`), `candidate.audio.stopped`, `candidate.transcript.partial`, `candidate.transcript.final`, `candidate.answer.complete`, `interview.retry_turn`, `interview.pause`, `interview.resume`, `interview.end`, `fullscreen.entered`, `fullscreen.exited`, `ping`.
 - **Server Events**: `interview.connected`, `interview.started`, `ai.thinking`, `ai.audio.preparing`, `ai.transcript.partial`, `ai.audio.started` (with `word_boundaries`), `ai.audio.chunk`, `ai.audio.completed`, `ai.transcript.final`, `candidate.audio.started`, `candidate.transcript.partial`, `candidate.transcript.final`, `candidate.answer.completed`, `interview.turn.updated`, `interview.paused`, `interview.resumed`, `interview.error`, `interview.completed`, `pong`.
+
+---
+
+## Phase 5: AI Evaluation, Scoring & Improvement Plans (Authenticated)
+
+All Phase 5 endpoints require `Authorization: Bearer <access_token>` and strictly scope resources to `user=request.user` (cross-user access returns `404 Not Found`).
+
+### 1. Trigger or Retrieve Session Evaluation
+- **POST** `/api/v1/interviews/{session_id}/evaluation/` (`InterviewAIThrottle`)
+  - Optional body: `{ "weights": { ...custom dimension weights summing to 100... } }`
+  - Returns `202 Accepted` when a new/retried evaluation job is scheduled, or `200 OK` if already `completed` (idempotent).
+  - Returns `400 Bad Request` if the session is not `completed` or custom weights are invalid.
+- **GET** `/api/v1/interviews/{session_id}/evaluation/`
+  - **200 OK**: Full `InterviewEvaluationDetail` including `overall_score` (`AI-Generated Estimate`), `scoring_rubric`, `category_scores`, `strengths`, `improvement_areas`, `next_interview_recommendations`, nested `question_evaluations`, and `improvement_plan`.
+
+### 2. Poll Evaluation Status
+- **GET** `/api/v1/interviews/{session_id}/evaluation/status/`
+- **200 OK**: Lightweight `{ id, interview_session_id, status, attempt_count, total_questions, answered_questions, evaluator_provider, evaluator_model, error_message, processing_started_at, completed_at }`. Returns `"status": "not_started"` if no evaluation exists yet.
+
+### 3. Question-Wise Evaluations
+- **GET** `/api/v1/interviews/{session_id}/evaluation/questions/`
+- **200 OK**: `{ evaluation_id, status, questions: [ ...QuestionEvaluation ] }` with verbatim `candidate_answer`, dimension `scores`, `factual_errors`, `missing_concepts`, `suggested_answer`, `recommended_topics`, `evidence`, `confidence`, and `is_uncertain`.
+
+### 4. Personalized Learning Plan
+- **GET** `/api/v1/interviews/{session_id}/improvement-plan/`
+- **200 OK**: `{ id, items, recommended_focus, estimated_total_minutes, created_at, updated_at }`.
+
+### 5. Evaluation History & Compatible Trend Analytics
+- **GET** `/api/v1/evaluations/` (optional `?rubric_version=v1-technical`)
+- **200 OK**: `{ evaluations: [ ...InterviewEvaluationList ], history_summary: { trend_available, score_delta, average_score, category_trends, repeated_weaknesses, recommended_future_focus, timeline } }`.
+
+### 6. Evaluation Detail & Retry
+- **GET** `/api/v1/evaluations/{evaluation_id}/` — Retrieve report by evaluation ID (`IsEvaluationOwner`).
+- **POST** `/api/v1/evaluations/{evaluation_id}/retry/` (`InterviewAIThrottle`) — Safely retries `failed`, `needs_review`, or stale `processing` jobs (`202 Accepted`; returns `409 Conflict` if actively running).

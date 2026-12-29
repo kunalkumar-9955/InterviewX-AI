@@ -186,21 +186,30 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     await page.getByRole("button", { name: /Submit Recovery Answer/i }).click();
     await expect(page.getByText("Question 3 of 4")).toBeVisible({ timeout: 90000 });
 
-    // 8. End Interview -> Redirects to /results with Completed summary & Conversation History across reload
+    // 8. End Interview -> Redirects to /results and completes real Phase 5 Evaluation across reload
     await page.getByRole("button", { name: "End Interview" }).click();
     await page.getByRole("button", { name: "Confirm End Interview" }).click();
     await expect(page).toHaveURL(/\/interviews\/[0-9a-f-]+\/results$/, { timeout: 90000 });
-    await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 120000 });
+    await expect(page.getByTestId("overall-performance-cards")).toBeVisible();
+    await expect(page.getByTestId("category-performance-chart")).toBeVisible();
+    await expect(page.getByTestId("question-evaluation-accordion")).toBeVisible();
+    await expect(page.getByTestId("improvement-plan-panel")).toBeVisible();
     await expect(page.getByText("Conversation History")).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
 
     await page.reload();
-    await expect(page.getByText("Completed Interview Summary")).toBeVisible();
+    await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId("overall-performance-cards")).toBeVisible();
     await expect(page.getByText("Conversation History")).toBeVisible();
     const completedText = await page.locator("main").innerText();
     expect(completedText.toLowerCase()).not.toContain("<think>");
 
-    // 9. Verify another user cannot access this session
+    // Verify Interview History page displays Historical Performance & Trends
+    await page.getByRole("link", { name: "Interviews", exact: true }).click();
+    await expect(page.getByTestId("performance-history-panel")).toBeVisible({ timeout: 20000 });
+
+    // 9. Verify another user cannot access this session or its Phase 5 evaluation report
     const loginB = await request.post(`${apiBase}/auth/login/`, {
       data: { email: otherEmail, password },
     });
@@ -210,6 +219,10 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
       headers: { Authorization: `Bearer ${tokenB}` },
     });
     expect(crossUserGet.status()).toBe(404);
+    const crossUserEval = await request.get(`${apiBase}/interviews/${sessionId}/evaluation/`, {
+      headers: { Authorization: `Bearer ${tokenB}` },
+    });
+    expect(crossUserEval.status()).toBe(404);
 
     // Clean up uploaded resume via Resumes page
     await page.getByRole("link", { name: "Resumes", exact: true }).click();

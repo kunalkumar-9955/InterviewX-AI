@@ -1,4 +1,4 @@
-# Architecture Overview — InterviewX AI (Phase 1 – Phase 4)
+# Architecture Overview — InterviewX AI (Phase 1 – Phase 5)
 
 ## Architectural Style
 
@@ -15,9 +15,11 @@ Daphne ASGI Server (:8000 — HTTP + WebSockets /ws/interviews/<id>/)
    ├── apps.resumes     (private storage, file validation, PDF/DOCX extraction,
    │                     deterministic parser, AI provider abstraction, resume endpoints)
    ├── apps.interviews  (configurable sessions, persona prompts, bounded context builder,
-   │                     turn policy, stateful multi-turn orchestrator, evaluator, APIs)
-   └── apps.voice       (Channels WebSocket consumer, STT/TTS provider factories, audio processor,
-                         ordered TranscriptSegment / AudioSession / VoiceEvent persistence)
+   │                     turn policy, stateful multi-turn orchestrator, fast completion summary, APIs)
+   ├── apps.voice       (Channels WebSocket consumer, STT/TTS provider factories, audio processor,
+   │                     ordered TranscriptSegment / AudioSession / VoiceEvent persistence)
+   └── apps.evaluations (post-interview transcript analyzer, rubric scoring engine, evidence filter,
+                         answer evaluator, learning planner, historical trend builder, background orchestrator)
    │
    ├──► PostgreSQL 18 (interviewx_db)
    ├──► Private Filesystem Storage (backend/private_storage/)
@@ -53,9 +55,17 @@ Daphne ASGI Server (:8000 — HTTP + WebSockets /ws/interviews/<id>/)
   - `services/`: `BaseSTTProvider`, `BaseTTSProvider`, `BaseAudioProcessor` (`PCM16AudioProcessor`), `STTProviderFactory`, `TTSProviderFactory`, `transcript_service.py`, `audio_session_service.py`, and `voice_event_service.py`.
   - `providers/`: `LocalVoskSTTProvider` (offline streaming Vosk), `BrowserSTTAdapter`, `EdgeTTSProvider` (neural voices + `WordBoundary` sync + LRU cache), `LocalSapiTTSProvider` (offline Windows SAPI WAV fallback), and `DisabledSTTProvider`/`DisabledTTSProvider`.
 
+- **`apps/evaluations/`**:
+  - `providers/`: `BaseEvaluationProvider`, `EvaluationProviderWrapper` (reusing `OllamaAIProvider` cleanly), and `DisabledEvaluationProvider`.
+  - `services/transcript_analyzer.py`: Builds clean turn inputs strictly from persisted candidate turns & final `TranscriptSegment` rows, excluding AI speech and partials while preserving verbatim answers.
+  - `services/scoring_engine.py`: Role-specific rubrics (`technical`, `hr`, `behavioral`, `mixed`), dimension applicability logic, weight validation (`sum=100%`), and deterministic overall score aggregation.
+  - `services/evidence_extractor.py` & `services/evaluation_validator.py`: Strict JSON schema validation and transcript grounding checks rejecting hallucinated quotes or invalid turn numbers.
+  - `services/answer_evaluator.py`, `feedback_generator.py`, `improvement_planner.py`, `report_builder.py`, `evaluation_orchestrator.py`: Non-blocking `ThreadPoolExecutor` post-commit job execution (`pending` -> `processing` -> `completed`/`failed`/`needs_review`), retry & stale-lock recovery, and compatible-rubric trend calculation.
+
 ### Frontend (`frontend/src/`)
-- **`app/`**: Landing (`/`), Auth (`/login`, `/register`), Dashboard (`/dashboard`), Profile (`/profile`), Resume Management (`/resumes`, `/resumes/[id]`), and Real-Time Voice AI Interviews (`/interviews`, `/interviews/new`, `/interviews/[id]`).
-- **`hooks/use-voice-interview.ts`**: Real-time microphone capture (`AudioContext` + `AnalyserNode` RMS + PCM16 resampling), browser `SpeechRecognition` adapter support, progressive WordBoundary-synced audio playback, WebSocket reconnect/token refresh, and HTTP fallback.
-- **`services/`**: `auth.service.ts`, `resume.service.ts`, `interview.service.ts`, and `voice.service.ts` built over `apiClient`.
+- **`app/`**: Landing (`/`), Auth (`/login`, `/register`), Dashboard (`/dashboard`), Profile (`/profile`), Resume Management (`/resumes`, `/resumes/[id]`), AI Interviews & History (`/interviews`, `/interviews/new`), Distraction-Free Active Interview Studio (`/interviews/[id]`), and Post-Interview Evaluation Report (`/interviews/[id]/results`).
+- **`hooks/use-voice-interview.ts`**: Real-time microphone capture (`AudioContext` + `AnalyserNode` RMS + PCM16 resampling), Whisper STT + Web Speech support, progressive WordBoundary-synced audio playback, WebSocket reconnect/token refresh, and fullscreen lifecycle tracking.
+- **`services/`**: `auth.service.ts`, `resume.service.ts`, `interview.service.ts`, `voice.service.ts`, and `evaluation.service.ts` built over `apiClient`.
 - **`components/resumes/`**: Upload card (drag-and-drop + progress), status badges, editable extracted profile panel, and AI analysis panel.
-- **`components/interviews/`**: Interview badges (`interview-badges.tsx`) and real-time voice panel (`voice-interview-panel.tsx`).
+- **`components/interviews/`**: Interview badges (`interview-badges.tsx`) and distraction-free 2-participant `ActiveInterviewStudio` (`active-interview-studio.tsx`).
+- **`components/evaluations/`**: `EvaluationProcessingCard`, `CategoryPerformanceChart`, `QuestionEvaluationAccordion`, `ImprovementPlanPanel`, and `PerformanceHistoryPanel`.

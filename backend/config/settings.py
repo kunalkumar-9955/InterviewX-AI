@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.resumes",
     "apps.interviews",
     "apps.voice",
+    "apps.evaluations",
 ]
 
 MIDDLEWARE = [
@@ -170,6 +171,9 @@ VOICE_TTS_ALLOW_EXTERNAL_PROVIDER = _env_bool("VOICE_TTS_ALLOW_EXTERNAL_PROVIDER
 VOICE_TTS_TIMEOUT_SECONDS = int(os.getenv("VOICE_TTS_TIMEOUT_SECONDS", "25"))
 VOICE_MAX_AUDIO_CHUNK_BYTES = int(os.getenv("VOICE_MAX_AUDIO_CHUNK_BYTES", "65536"))
 VOICE_AUDIO_SAMPLE_RATE = int(os.getenv("VOICE_AUDIO_SAMPLE_RATE", "16000"))
+
+# Phase 5: Evaluation Engine settings
+EVALUATION_AUTO_BACKGROUND = _env_bool("EVALUATION_AUTO_BACKGROUND", default=True)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

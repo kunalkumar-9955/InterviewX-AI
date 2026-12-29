@@ -4,7 +4,7 @@
 - **Node.js** 20+ (LTS) and **npm**
 - **Python** 3.13+
 - **PostgreSQL** 18 running locally on port `5432`
-- **Optional (Phase 2 & 3 AI Analysis / Live Interviews)**: [Ollama](https://ollama.com/) with a local model (e.g., `ollama pull qwen3:4b`)
+- **Optional (Phase 2, 3 & 5 AI Analysis / Live Interviews / Post-Interview Evaluations)**: [Ollama](https://ollama.com/) with a local model (e.g., `ollama pull qwen3:4b`) and `OLLAMA_MODEL=qwen3:4b`, `OLLAMA_THINK=False` in `backend/.env`.
 
 ---
 

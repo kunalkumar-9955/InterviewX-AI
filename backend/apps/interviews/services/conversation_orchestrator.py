@@ -4,6 +4,7 @@ import uuid
 from django.db import transaction
 from django.utils import timezone
 
+from apps.evaluations.services.evaluation_orchestrator import schedule_session_evaluation_on_commit
 from apps.interviews.models import InterviewSession, InterviewTurn
 from apps.interviews.services.conversation_state import (
     InvalidStateTransitionError,
@@ -12,7 +13,10 @@ from apps.interviews.services.conversation_state import (
     compute_max_questions,
     validate_status_transition,
 )
-from apps.interviews.services.interview_evaluator import generate_post_interview_evaluation
+from apps.interviews.services.interview_evaluator import (
+    _deterministic_fallback_summary,
+    generate_post_interview_evaluation,
+)
 from apps.interviews.services.question_generator import generate_opening_question
 from apps.interviews.services.response_generator import generate_turn_response
 from apps.interviews.services.turn_policy import sanitize_question_type, sanitize_stage
@@ -318,11 +322,13 @@ def _complete_turn_with_ai(
             session.ended_at = timezone.now()
             session.is_processing_turn = False
             session.last_error = ""
-            session.save()
-            session.evaluation_summary = generate_post_interview_evaluation(
-                session, provider=provider
+            session.evaluation_summary = (
+                generate_post_interview_evaluation(session, provider=provider)
+                if provider is not None
+                else _deterministic_fallback_summary(session)
             )
-            session.save(update_fields=["evaluation_summary", "updated_at"])
+            session.save()
+            schedule_session_evaluation_on_commit(session.id, user.id)
         else:
             next_turn_number = turn.turn_number + 1
             InterviewTurn.objects.create(
@@ -378,13 +384,21 @@ def end_interview_session(
         session.status = InterviewSession.Status.COMPLETED
         session.current_stage = InterviewSession.Stage.CLOSING
         session.ended_at = timezone.now()
-        session.save(update_fields=["status", "current_stage", "ended_at", "updated_at"])
-
-    evaluation = generate_post_interview_evaluation(session, provider=provider)
-    with transaction.atomic():
-        session = InterviewSession.objects.select_for_update().get(id=session_id, user=user)
-        session.evaluation_summary = evaluation
-        session.save(update_fields=["evaluation_summary", "updated_at"])
+        session.evaluation_summary = (
+            generate_post_interview_evaluation(session, provider=provider)
+            if provider is not None
+            else _deterministic_fallback_summary(session)
+        )
+        session.save(
+            update_fields=[
+                "status",
+                "current_stage",
+                "ended_at",
+                "evaluation_summary",
+                "updated_at",
+            ]
+        )
+        schedule_session_evaluation_on_commit(session.id, user.id)
     session.refresh_from_db()
     return session
 

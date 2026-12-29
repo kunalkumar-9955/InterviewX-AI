@@ -1,4 +1,4 @@
-# Database Schema — InterviewX AI (Phase 1 – Phase 4)
+# Database Schema — InterviewX AI (Phase 1 – Phase 5)
 
 Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 
@@ -166,4 +166,61 @@ Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 | `sequence_number` | `INTEGER` | Indexed monotonic WebSocket sequence |
 | `timestamp` | `TIMESTAMPTZ` | Indexed event timestamp |
 | `metadata` | `JSONB` | Event diagnostics (never stores raw audio or PII) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+---
+
+## Phase 5 Tables (`apps.evaluations`)
+
+### 1. `interview_evaluations` (`InterviewEvaluation`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `interview_session_id` | `UUID` | `OneToOneField` -> `interview_sessions.id` (`ON DELETE CASCADE`) |
+| `user_id` | `UUID` | `ForeignKey` -> `users.id` (`ON DELETE CASCADE`, indexed) |
+| `status` | `VARCHAR(24)` | Indexed; `pending`, `processing`, `completed`, `failed`, `needs_review` |
+| `overall_score` | `DOUBLE` | Nullable deterministic weighted score (`0.0`–`100.0`) |
+| `rubric_version` | `VARCHAR(48)` | Indexed rubric identifier (e.g., `v1-technical`, `v1-hr`, `v1-behavioral`, `v1-mixed`) |
+| `scoring_rubric` | `JSONB` | Validated rubric weights and metadata |
+| `category_scores` | `JSONB` | Per-dimension scores, weights, applicability, and rationales |
+| `strengths` / `improvement_areas` | `JSONB` | Evidence-backed strengths and targeted weaknesses |
+| `next_interview_recommendations` | `JSONB` | Role- and performance-specific practice focus |
+| `executive_summary` | `TEXT` | Post-interview overview |
+| `score_label` | `VARCHAR(64)` | Explicit estimate indicator (`AI-Generated Estimate`) |
+| `confidence` | `DOUBLE` | Nullable AI/transcript confidence (`0.0`–`1.0`) |
+| `total_questions` / `answered_questions` | `INTEGER` | Turn completion counts |
+| `evaluator_provider` / `evaluator_model` | `VARCHAR` | Provider & model name (`ollama` / `qwen3:4b`) |
+| `schema_version` / `attempt_count` | `VARCHAR` / `INTEGER` | Evaluation contract version and retry counter |
+| `error_message` | `TEXT` | Sanitized user-safe failure reason |
+| `processing_started_at` / `completed_at` | `TIMESTAMPTZ` | Nullable lifecycle timestamps |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+### 2. `question_evaluations` (`QuestionEvaluation`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `evaluation_id` | `UUID` | `ForeignKey` -> `interview_evaluations.id` (`ON DELETE CASCADE`, indexed) |
+| `interview_turn_id` | `UUID` | `OneToOneField` -> `interview_turns.id` (`ON DELETE CASCADE`); unique with `evaluation_id` (`question_eval_eval_turn_uniq`) |
+| `turn_number` | `INTEGER` | Ordered question index |
+| `question_text` / `question_type` / `topic` / `difficulty` | `TEXT` / `VARCHAR` | Turn context snapshot |
+| `candidate_answer` | `TEXT` | Verbatim persisted candidate answer |
+| `answer_status` | `VARCHAR(32)` | `answered`, `incomplete`, `unanswered`, `uncertain_transcript` |
+| `overall_question_score` | `DOUBLE` | Nullable deterministic weighted score for the question |
+| `scores` | `JSONB` | Dimension-level `{ score, applicable, reason }` entries |
+| `strengths` / `weaknesses` / `missing_concepts` / `recommended_topics` | `JSONB` | Structured per-turn feedback arrays |
+| `factual_errors` | `JSONB` | List of `{ claim, correction }` objects |
+| `suggested_answer` | `TEXT` | Stronger grounded example answer |
+| `evidence` | `JSONB` | Grounded transcript excerpts verified against `candidate_answer` |
+| `confidence` / `is_uncertain` / `uncertainty_reason` | `DOUBLE` / `BOOLEAN` / `TEXT` | Transcript & evaluation certainty indicators |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+### 3. `improvement_plans` (`ImprovementPlan`)
+| Column | Type | Constraints / Notes |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `evaluation_id` | `UUID` | `OneToOneField` -> `interview_evaluations.id` (`ON DELETE CASCADE`) |
+| `user_id` | `UUID` | `ForeignKey` -> `users.id` (`ON DELETE CASCADE`, indexed) |
+| `items` | `JSONB` | Prioritized items (`topic`, `reason`, `related_question`, `turn_number`, `observed_weakness`, `learning_objectives`, `study_activity`, `practice_exercise`, `priority`, `estimated_minutes`, `success_criteria`) |
+| `recommended_focus` | `JSONB` | Top priority topic list |
+| `estimated_total_minutes` | `INTEGER` | Sum of study minutes across normalized items |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { ProtectedRoute } from "@/components/auth/protected-route";
+import { PerformanceHistoryPanel } from "@/components/evaluations/performance-history-panel";
 import {
   INTERVIEW_TYPE_LABELS,
   InterviewStatusBadge,
@@ -23,7 +24,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { extractApiError } from "@/lib/api-client";
+import { evaluationService } from "@/services/evaluation.service";
 import { interviewService } from "@/services/interview.service";
+import type { HistoricalPerformanceSummary, InterviewEvaluationSummary } from "@/types/evaluation";
 import type { InterviewSessionSummary } from "@/types/interview";
 
 function formatDateTime(iso: string): string {
@@ -40,14 +43,23 @@ function formatDateTime(iso: string): string {
 
 export default function InterviewsPage() {
   const [sessions, setSessions] = useState<InterviewSessionSummary[]>([]);
+  const [evaluations, setEvaluations] = useState<InterviewEvaluationSummary[]>([]);
+  const [historySummary, setHistorySummary] = useState<HistoricalPerformanceSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchSessions = useCallback(async () => {
     setLoadError(null);
     try {
-      const list = await interviewService.listSessions();
+      const [list, evalData] = await Promise.all([
+        interviewService.listSessions(),
+        evaluationService.listEvaluations().catch(() => null),
+      ]);
       setSessions(list);
+      if (evalData) {
+        setEvaluations(evalData.evaluations);
+        setHistorySummary(evalData.history_summary);
+      }
     } catch (err) {
       const { message } = extractApiError(err, "Unable to load interview history.");
       setLoadError(message);
@@ -67,8 +79,8 @@ export default function InterviewsPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <Badge variant="success">Phase 3 Active</Badge>
-                <Badge variant="secondary">Dynamic AI Interview Engine</Badge>
+                <Badge variant="success">Phase 5 Active</Badge>
+                <Badge variant="secondary">AI Evaluation &amp; Coaching</Badge>
               </div>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
                 AI Interview Sessions
@@ -189,6 +201,10 @@ export default function InterviewsPage() {
               )}
             </CardContent>
           </Card>
+
+          {!isLoading && historySummary ? (
+            <PerformanceHistoryPanel evaluations={evaluations} historySummary={historySummary} />
+          ) : null}
         </div>
       </AppShell>
     </ProtectedRoute>

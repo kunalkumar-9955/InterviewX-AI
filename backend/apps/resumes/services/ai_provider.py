@@ -156,6 +156,7 @@ class BaseAIProvider(ABC):
         user_prompt: str,
         json_schema: dict[str, Any],
         temperature: float = 0.2,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
         """Generate structured JSON output validated against json_schema."""
         raise NotImplementedError
@@ -182,6 +183,7 @@ class DisabledAIProvider(BaseAIProvider):
         user_prompt: str,
         json_schema: dict[str, Any],
         temperature: float = 0.2,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
         raise AIProviderUnavailableError(self._reason)
 
@@ -296,6 +298,7 @@ class OllamaAIProvider(BaseAIProvider):
         user_prompt: str,
         json_schema: dict[str, Any],
         temperature: float = 0.2,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
         if not _is_recently_warm(self.base_url, self.model_name):
             available, reason = self.is_available()
@@ -310,7 +313,7 @@ class OllamaAIProvider(BaseAIProvider):
             "format": json_schema,
             "options": {
                 "temperature": temperature,
-                "num_predict": _infer_num_predict(json_schema),
+                "num_predict": max_tokens if max_tokens is not None else _infer_num_predict(json_schema),
             },
             "messages": [
                 {"role": "system", "content": system_prompt},

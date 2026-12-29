@@ -140,10 +140,11 @@ test.describe("InterviewX AI Studio UX, Distraction-Free Mode & Autonomous Voice
         await page.getByRole("button", { name: /Re-enter Fullscreen/i }).click();
       }
 
-      // End Flow A -> routes to /results with global nav & summary
+      // End Flow A (0 answered questions -> routes to /results with Needs Review / Conversation History)
       await page.getByRole("button", { name: "End Interview" }).click();
       await page.getByRole("button", { name: "Confirm End Interview" }).click();
       await expect(page).toHaveURL(/\/interviews\/[0-9a-f-]+\/results$/, { timeout: 90000 });
+      await expect(page.getByText("Conversation History")).toBeVisible({ timeout: 30000 });
       await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
       expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
 
@@ -227,7 +228,8 @@ test.describe("InterviewX AI Studio UX, Distraction-Free Mode & Autonomous Voice
       await expect(page).toHaveURL(new RegExp(`/interviews/${sessionId}/results$`), {
         timeout: 90000,
       });
-      await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 30000 });
+      await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 120000 });
+      await expect(page.getByTestId("overall-performance-cards")).toBeVisible();
       await expect(page.getByText("Conversation History")).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
       expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);

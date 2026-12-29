@@ -8,9 +8,11 @@ import InterviewResultsPage from "@/app/interviews/[id]/results/page";
 import NewInterviewPage from "@/app/interviews/new/page";
 import InterviewsPage from "@/app/interviews/page";
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
+import { evaluationService } from "@/services/evaluation.service";
 import { interviewService } from "@/services/interview.service";
 import { resumeService } from "@/services/resume.service";
 import type { User } from "@/types/auth";
+import type { InterviewEvaluationDetail } from "@/types/evaluation";
 import type { InterviewSessionDetail, InterviewSessionSummary } from "@/types/interview";
 
 const mockPush = vi.fn();
@@ -277,7 +279,97 @@ describe("Interview Setup, History & Room UI", () => {
     unmount();
 
     // Dedicated Results page renders global navigation, Completed Summary, and Conversation History
+    const mockEval: InterviewEvaluationDetail = {
+      id: "eval-1",
+      interview_session_id: "session-1",
+      target_role: "Backend Engineer",
+      interview_type: "technical",
+      persona: "technical_interviewer",
+      experience_level: "entry",
+      interview_date: "2026-02-01T10:10:00Z",
+      status: "completed",
+      overall_score: 84.5,
+      rubric_version: "v1-technical",
+      score_label: "AI-Generated Estimate",
+      confidence: 0.88,
+      total_questions: 2,
+      answered_questions: 1,
+      evaluator_provider: "ollama",
+      evaluator_model: "qwen3:4b",
+      completed_at: "2026-02-01T10:11:00Z",
+      created_at: "2026-02-01T10:10:30Z",
+      updated_at: "2026-02-01T10:11:00Z",
+      schema_version: "1.0",
+      error_message: "",
+      attempt_count: 1,
+      processing_started_at: "2026-02-01T10:10:31Z",
+      scoring_rubric: {
+        rubric_version: "v1-technical",
+        interview_type: "technical",
+        description: "Technical rubric",
+        weights: {
+          technical_accuracy: 30,
+          conceptual_understanding: 20,
+          problem_solving: 20,
+          practical_knowledge: 15,
+          communication: 10,
+          answer_relevance: 5,
+        },
+      },
+      category_scores: {
+        technical_accuracy: {
+          label: "Technical Accuracy",
+          score: 86,
+          weight: 30,
+          applicable: true,
+          evaluated_turns: 1,
+          rationale: "Accurate indexing concepts.",
+        },
+      },
+      strengths: [
+        {
+          title: "Query Profiling",
+          detail: "Used EXPLAIN ANALYZE accurately.",
+          turn_number: 1,
+          evidence: "I use EXPLAIN ANALYZE and add B-tree indexes.",
+        },
+      ],
+      improvement_areas: [
+        {
+          title: "Composite Indexes",
+          detail: "Did not mention column selectivity order.",
+          why_it_matters: "Prevents suboptimal index scans.",
+          turn_number: 1,
+          evidence: "",
+        },
+      ],
+      next_interview_recommendations: ["Practice composite index design for multi-column queries."],
+      executive_summary: "Strong PostgreSQL indexing explanation.",
+      question_evaluations: [],
+      improvement_plan: {
+        id: "plan-1",
+        items: [],
+        recommended_focus: ["Composite Indexes"],
+        estimated_total_minutes: 30,
+        created_at: "2026-02-01T10:11:00Z",
+        updated_at: "2026-02-01T10:11:00Z",
+      },
+    };
     vi.spyOn(interviewService, "getSession").mockResolvedValue(completedDetail);
+    vi.spyOn(evaluationService, "getSessionEvaluationStatus").mockResolvedValue({
+      id: "eval-1",
+      interview_session_id: "session-1",
+      status: "completed",
+      attempt_count: 1,
+      total_questions: 2,
+      answered_questions: 1,
+      evaluator_provider: "ollama",
+      evaluator_model: "qwen3:4b",
+      error_message: "",
+      processing_started_at: "2026-02-01T10:10:31Z",
+      completed_at: "2026-02-01T10:11:00Z",
+    });
+    vi.spyOn(evaluationService, "getSessionEvaluation").mockResolvedValue(mockEval);
     renderAuthenticated(<InterviewResultsPage />);
     expect(await screen.findByText("Completed Interview Summary")).toBeInTheDocument();
     expect(screen.getByText("Conversation History")).toBeInTheDocument();
