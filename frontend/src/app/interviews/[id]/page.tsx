@@ -24,15 +24,20 @@ import {
   PERSONA_LABELS,
 } from "@/components/interviews/interview-badges";
 import { AppShell } from "@/components/layout/app-shell";
+import { ConsentDialog } from "@/components/proctoring/consent-dialog";
+import { ActiveProctoringStrip } from "@/components/proctoring/monitoring-indicator";
+import { PreflightCheck } from "@/components/proctoring/preflight-check";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
+import { useProctoring } from "@/hooks/use-proctoring";
 import { useVoiceInterview } from "@/hooks/use-voice-interview";
 import { extractApiError } from "@/lib/api-client";
 import { unlockSharedAudioOutput } from "@/lib/interview-media";
 import { interviewService } from "@/services/interview.service";
+import { proctoringService } from "@/services/proctoring.service";
 import type { InterviewSessionDetail } from "@/types/interview";
 
 function newSubmissionId(): string {
@@ -61,7 +66,10 @@ export default function InterviewRoomPage() {
   const [isMutatingStatus, setIsMutatingStatus] = useState(false);
   const [turnError, setTurnError] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [selectedPolicyCode, setSelectedPolicyCode] = useState<string>("voice-interview-standard");
+  const [isMutatingProctoring, setIsMutatingProctoring] = useState(false);
   const autostartTriggeredRef = useRef(false);
+  const proctoringHydratedRef = useRef(false);
 
   const voice = useVoiceInterview({
     sessionId,
@@ -78,6 +86,19 @@ export default function InterviewRoomPage() {
       setIsMutatingStatus(false);
       setIsSubmittingAnswer(false);
     },
+  });
+
+  const proctoring = useProctoring({
+    assessmentType: session?.placement_context ? "placement_interview" : "standalone_interview",
+    interviewSessionId: sessionId ?? null,
+    policyCode: selectedPolicyCode,
+    enableCamera:
+      selectedPolicyCode === "strict-camera-mic" ||
+      Boolean(session?.proctoring_summary?.policy_code === "strict-camera-mic") ||
+      true,
+    enableAudio: true,
+    externalAudioStream: voice.activeMicStream,
+    suppressAudioDuringAiSpeech: voice.isAiSpeaking,
   });
 
   const loadSession = useCallback(async () => {
@@ -98,6 +119,16 @@ export default function InterviewRoomPage() {
     void loadSession();
   }, [loadSession]);
 
+  useEffect(() => {
+    const pid = session?.proctoring_summary?.id;
+    if (!pid || proctoringHydratedRef.current) return;
+    proctoringHydratedRef.current = true;
+    void proctoringService
+      .getSession(pid)
+      .then((ps) => proctoring.setSession(ps))
+      .catch(() => {});
+  }, [proctoring, session?.proctoring_summary?.id]);
+
   // Fast single-hop startup from /interviews/new directly over live WebSocket
   useEffect(() => {
     if (!sessionId || !session || session.status !== "draft" || !voice.wsConnected) return;
@@ -116,15 +147,36 @@ export default function InterviewRoomPage() {
   useEffect(() => {
     if (!sessionId || !session) return;
     if (session.status === "completed" || session.status === "cancelled") {
+      void proctoring.completeMonitoring();
       void voice.exitFullscreen();
       router.replace(`/interviews/${sessionId}/results`);
     }
-  }, [router, session, sessionId, voice]);
+  }, [proctoring, router, session, sessionId, voice]);
 
   async function handleStart() {
     if (!sessionId) return;
+    if (
+      proctoring.session &&
+      proctoring.session.consent_status !== "accepted" &&
+      proctoring.session.consent_status !== "declined"
+    ) {
+      setTurnError("Please accept or decline proctoring consent before starting the interview.");
+      return;
+    }
+
     unlockSharedAudioOutput();
     void voice.enterFullscreen();
+
+    if (proctoring.session?.consent_status === "accepted") {
+      const startedProctor = await proctoring.startMonitoring(false);
+      if (!startedProctor || startedProctor.status !== "active") {
+        setTurnError(
+          proctoring.errorMessage ||
+            "Required proctoring permissions are unavailable for the selected policy."
+        );
+        return;
+      }
+    }
 
     setIsMutatingStatus(true);
     setTurnError(null);
@@ -250,6 +302,7 @@ export default function InterviewRoomPage() {
     setIsMutatingStatus(true);
     setTurnError(null);
     setConfirmEnd(false);
+    await proctoring.completeMonitoring();
     if (voice.wsConnected && (await voice.endInterviewVoice())) {
       toast.success("Interview completed.");
       return;
@@ -333,6 +386,21 @@ export default function InterviewRoomPage() {
             onConfirmEnd={() => void handleEndInterview()}
             onSubmitRecoveryAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
             onRetryPendingTurn={() => void handleRetryTurn()}
+            proctoringBar={
+              <ActiveProctoringStrip
+                active={proctoring.session?.status === "active"}
+                faceState={proctoring.camera.faceState}
+                faceCount={proctoring.camera.faceCount}
+                faceConfidence={proctoring.camera.confidence}
+                audioState={proctoring.audio.activityState}
+                isFullscreen={proctoring.isFullscreen || voice.isFullscreen}
+                cameraStream={proctoring.camera.cameraStream}
+                attachVideoElement={proctoring.camera.attachVideoElement}
+                warning={proctoring.activeWarning}
+                onDismissWarning={proctoring.dismissWarning}
+                onEnterFullscreen={() => void voice.enterFullscreen()}
+              />
+            }
           />
         ) : (
           <div
@@ -571,6 +639,103 @@ export default function InterviewRoomPage() {
                       : "Audio is processed locally in RAM and raw recordings are never saved."}
                   </p>
                 </CardContent>
+              </Card>
+
+              {/* Phase 7: Optional / Policy-Enforced Proctoring Consent & Pre-flight Check */}
+              <Card className="border-slate-800/90 bg-slate-900/75" data-testid="interview-proctoring-setup">
+                <CardHeader className="pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-base">Assessment Integrity &amp; Proctoring (Optional)</CardTitle>
+                      <CardDescription>
+                        Enable privacy-first browser focus, fullscreen, and local camera/audio checks
+                        with full consent disclosure.
+                      </CardDescription>
+                    </div>
+                    {!proctoring.session ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label="Proctoring policy"
+                          value={selectedPolicyCode}
+                          onChange={(e) => setSelectedPolicyCode(e.target.value)}
+                          className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                        >
+                          <option value="voice-interview-standard">Voice Interview Standard</option>
+                          <option value="standard-integrity">Standard Integrity Monitoring</option>
+                          <option value="strict-camera-mic">Strict Camera &amp; Audio</option>
+                        </select>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={proctoring.isInitializing}
+                          onClick={() => void proctoring.initializeSession(selectedPolicyCode)}
+                        >
+                          Enable Integrity Proctoring
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                </CardHeader>
+                {proctoring.session ? (
+                  <CardContent className="space-y-4">
+                    <ConsentDialog
+                      policy={proctoring.session.policy}
+                      consentAccepted={proctoring.session.consent_status === "accepted"}
+                      isSubmitting={isMutatingProctoring}
+                      onAccept={() => {
+                        setIsMutatingProctoring(true);
+                        void proctoring
+                          .submitConsent(true)
+                          .finally(() => setIsMutatingProctoring(false));
+                      }}
+                      onDecline={() => {
+                        setIsMutatingProctoring(true);
+                        void proctoring
+                          .submitConsent(false)
+                          .finally(() => setIsMutatingProctoring(false));
+                      }}
+                    />
+
+                    {proctoring.session.consent_status === "accepted" ? (
+                      <PreflightCheck
+                        session={proctoring.session}
+                        cameraPermission={
+                          proctoring.camera.permission !== "not_requested"
+                            ? proctoring.camera.permission
+                            : proctoring.session.camera_permission
+                        }
+                        microphonePermission={
+                          proctoring.audio.permission !== "not_requested"
+                            ? proctoring.audio.permission
+                            : proctoring.session.microphone_permission
+                        }
+                        visionStatus={
+                          proctoring.camera.visionStatus !== "inactive"
+                            ? proctoring.camera.visionStatus
+                            : proctoring.session.vision_model_status
+                        }
+                        audioStatus={
+                          proctoring.audio.monitorStatus !== "inactive"
+                            ? proctoring.audio.monitorStatus
+                            : proctoring.session.audio_monitor_status
+                        }
+                        isOnline={proctoring.isOnline}
+                        isFullscreenSupported={
+                          typeof document !== "undefined" &&
+                          typeof document.documentElement?.requestFullscreen === "function"
+                        }
+                        isChecking={isMutatingProctoring}
+                        onRunChecks={() => {
+                          setIsMutatingProctoring(true);
+                          void proctoring
+                            .runPreflightChecks()
+                            .finally(() => setIsMutatingProctoring(false));
+                        }}
+                      />
+                    ) : null}
+                  </CardContent>
+                ) : null}
               </Card>
 
               {turnError || voice.voiceError ? (

@@ -72,6 +72,7 @@ interface ActiveInterviewStudioProps {
   onConfirmEnd: () => void;
   onSubmitRecoveryAnswer: (text: string) => void;
   onRetryPendingTurn: () => void;
+  proctoringBar?: React.ReactNode;
 }
 
 const VOICE_STATUS_TEXT: Record<VoiceState, string> = {
@@ -150,6 +151,7 @@ export function ActiveInterviewStudio({
   onConfirmEnd,
   onSubmitRecoveryAnswer,
   onRetryPendingTurn,
+  proctoringBar,
 }: ActiveInterviewStudioProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => {
     if (!session.started_at) return 0;
@@ -307,6 +309,7 @@ export function ActiveInterviewStudio({
       {/* Main Two-Participant Interview Stage */}
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-5 px-4 py-6 sm:px-6 sm:py-8">
         {/* Unexpected Fullscreen Exit / Blocked Banner (no Exit Fullscreen button!) */}
+        {proctoringBar ?? null}
         {fullscreenExitedAt && isActive ? (
           <div
             role="alert"

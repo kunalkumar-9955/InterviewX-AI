@@ -21,11 +21,18 @@ import { CodingAssessment } from "@/components/placements/coding-assessment";
 import { RoundInstructions } from "@/components/placements/round-instructions";
 import { RoundResultCard } from "@/components/placements/round-result-card";
 import { TechnicalAssessment } from "@/components/placements/technical-assessment";
+import { ConsentDialog } from "@/components/proctoring/consent-dialog";
+import { IntegrityReport } from "@/components/proctoring/integrity-report";
+import { ActiveProctoringStrip } from "@/components/proctoring/monitoring-indicator";
+import { PreflightCheck } from "@/components/proctoring/preflight-check";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useProctoring } from "@/hooks/use-proctoring";
 import { extractApiError } from "@/lib/api-client";
+import { requestInterviewFullscreen } from "@/lib/interview-media";
 import { placementsService } from "@/services/placements.service";
+import { proctoringService } from "@/services/proctoring.service";
 import type { RoundQuestionsPayload, RoundResultPayload } from "@/types/placements";
 
 export default function PlacementRoundPage() {
@@ -41,6 +48,30 @@ export default function PlacementRoundPage() {
   const [isSubmittingCode, setIsSubmittingCode] = useState(false);
   const [isStartingRound, setIsStartingRound] = useState(false);
   const [isRefreshingInterview, setIsRefreshingInterview] = useState(false);
+  const [selectedPolicyCode, setSelectedPolicyCode] = useState<string>("standard-integrity");
+  const [isMutatingProctoring, setIsMutatingProctoring] = useState(false);
+
+  const proctorAssessmentType =
+    roundData?.round.round_type === "aptitude"
+      ? "aptitude"
+      : roundData?.round.round_type === "coding"
+        ? "coding"
+        : roundData?.round.round_type === "technical_test"
+          ? "technical_test"
+          : "placement_interview";
+
+  const proctoring = useProctoring({
+    assessmentType: proctorAssessmentType,
+    placementRoundId: roundId ?? null,
+    policyCode: selectedPolicyCode,
+    enableCamera: true,
+    enableAudio:
+      selectedPolicyCode === "strict-camera-mic" ||
+      roundData?.round.proctoring_summary?.policy_code === "strict-camera-mic",
+    blockContextMenuAndCopy: true,
+  });
+
+  const { setSession: setProctoringSession } = proctoring;
 
   const loadRoundState = useCallback(async () => {
     if (!driveId || !roundId) return;
@@ -48,6 +79,12 @@ export default function PlacementRoundPage() {
     try {
       const qPayload = await placementsService.getRoundQuestions(driveId, roundId);
       setRoundData(qPayload);
+      if (qPayload.round.proctoring_summary?.id) {
+        const ps = await proctoringService
+          .getSession(qPayload.round.proctoring_summary.id)
+          .catch(() => null);
+        if (ps) setProctoringSession(ps);
+      }
 
       const st = qPayload.round.status;
       if (
@@ -71,14 +108,36 @@ export default function PlacementRoundPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [driveId, roundId]);
+  }, [driveId, roundId, setProctoringSession]);
 
   useEffect(() => {
     void loadRoundState();
-  }, [loadRoundState]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driveId, roundId, setProctoringSession]);
 
   async function handleStartThisRound() {
     if (!driveId || !roundId) return;
+    if (
+      proctoring.session &&
+      proctoring.session.consent_status !== "accepted" &&
+      proctoring.session.consent_status !== "declined"
+    ) {
+      toast.error("Please accept or decline proctoring consent before starting.");
+      return;
+    }
+
+    if (proctoring.session?.consent_status === "accepted") {
+      void requestInterviewFullscreen();
+      const startedProctor = await proctoring.startMonitoring(true);
+      if (!startedProctor || startedProctor.status !== "active") {
+        toast.error(
+          proctoring.errorMessage ||
+            "Required camera/microphone permissions are unavailable for this policy."
+        );
+        return;
+      }
+    }
+
     setIsStartingRound(true);
     try {
       await placementsService.startRound(driveId, roundId);
@@ -106,6 +165,7 @@ export default function PlacementRoundPage() {
     ]);
     if (res.auto_expired) {
       toast.info("Timer expired. Assessment was auto-submitted.");
+      await proctoring.completeMonitoring();
       await loadRoundState();
     }
   }
@@ -114,6 +174,7 @@ export default function PlacementRoundPage() {
     if (!driveId || !roundId) return;
     setIsSubmitting(true);
     try {
+      await proctoring.completeMonitoring();
       const res = await placementsService.submitRound(driveId, roundId, submissionId);
       setRoundResult(res.result);
       await loadRoundState();
@@ -224,28 +285,143 @@ export default function PlacementRoundPage() {
                   </CardContent>
                 </Card>
               ) : round.status === "upcoming" ? (
-                <Card className="bg-slate-900/60">
-                  <CardHeader>
-                    <CardTitle>Ready to Begin Round {round.round_number}</CardTitle>
-                    <CardDescription>
-                      Starting locks the timer / linked interview session to this drive round.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <Button
-                      type="button"
-                      disabled={isStartingRound}
-                      onClick={() => void handleStartThisRound()}
-                    >
-                      {isStartingRound ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      ) : null}
-                      Begin {round.name}
-                    </Button>
-                  </CardContent>
-                </Card>
+                <div className="space-y-4">
+                  <Card className="bg-slate-900/60" data-testid="placement-proctoring-setup">
+                    <CardHeader className="pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">
+                            Assessment Integrity &amp; Proctoring (Optional)
+                          </CardTitle>
+                          <CardDescription>
+                            Enable consent-based focus, fullscreen, and local camera monitoring for
+                            this assessment round.
+                          </CardDescription>
+                        </div>
+                        {!proctoring.session ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              aria-label="Round proctoring policy"
+                              value={selectedPolicyCode}
+                              onChange={(e) => setSelectedPolicyCode(e.target.value)}
+                              className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                            >
+                              <option value="standard-integrity">Standard Integrity Monitoring</option>
+                              <option value="strict-camera-mic">Strict Camera &amp; Audio</option>
+                            </select>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={proctoring.isInitializing}
+                              onClick={() => void proctoring.initializeSession(selectedPolicyCode)}
+                            >
+                              Enable Integrity Proctoring
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    </CardHeader>
+                    {proctoring.session ? (
+                      <CardContent className="space-y-4">
+                        <ConsentDialog
+                          policy={proctoring.session.policy}
+                          consentAccepted={proctoring.session.consent_status === "accepted"}
+                          isSubmitting={isMutatingProctoring}
+                          onAccept={() => {
+                            setIsMutatingProctoring(true);
+                            void proctoring
+                              .submitConsent(true)
+                              .finally(() => setIsMutatingProctoring(false));
+                          }}
+                          onDecline={() => {
+                            setIsMutatingProctoring(true);
+                            void proctoring
+                              .submitConsent(false)
+                              .finally(() => setIsMutatingProctoring(false));
+                          }}
+                        />
+
+                        {proctoring.session.consent_status === "accepted" ? (
+                          <PreflightCheck
+                            session={proctoring.session}
+                            cameraPermission={
+                              proctoring.camera.permission !== "not_requested"
+                                ? proctoring.camera.permission
+                                : proctoring.session.camera_permission
+                            }
+                            microphonePermission={
+                              proctoring.audio.permission !== "not_requested"
+                                ? proctoring.audio.permission
+                                : proctoring.session.microphone_permission
+                            }
+                            visionStatus={
+                              proctoring.camera.visionStatus !== "inactive"
+                                ? proctoring.camera.visionStatus
+                                : proctoring.session.vision_model_status
+                            }
+                            audioStatus={
+                              proctoring.audio.monitorStatus !== "inactive"
+                                ? proctoring.audio.monitorStatus
+                                : proctoring.session.audio_monitor_status
+                            }
+                            isOnline={proctoring.isOnline}
+                            isFullscreenSupported={
+                              typeof document !== "undefined" &&
+                              typeof document.documentElement?.requestFullscreen === "function"
+                            }
+                            isChecking={isMutatingProctoring}
+                            onRunChecks={() => {
+                              setIsMutatingProctoring(true);
+                              void proctoring
+                                .runPreflightChecks()
+                                .finally(() => setIsMutatingProctoring(false));
+                            }}
+                          />
+                        ) : null}
+                      </CardContent>
+                    ) : null}
+                  </Card>
+
+                  <Card className="bg-slate-900/60">
+                    <CardHeader>
+                      <CardTitle>Ready to Begin Round {round.round_number}</CardTitle>
+                      <CardDescription>
+                        Starting locks the timer / linked interview session to this drive round.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <Button
+                        type="button"
+                        disabled={
+                          isStartingRound ||
+                          Boolean(
+                            proctoring.session &&
+                              proctoring.session.consent_status !== "accepted" &&
+                              proctoring.session.consent_status !== "declined"
+                          )
+                        }
+                        onClick={() => void handleStartThisRound()}
+                      >
+                        {isStartingRound ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        ) : null}
+                        Begin {round.name}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </div>
               ) : showResultCard && roundResult ? (
-                <RoundResultCard result={roundResult} />
+                <div className="space-y-4">
+                  <RoundResultCard result={roundResult} />
+                  {(proctoring.session?.id || round.proctoring_summary?.id) ? (
+                    <IntegrityReport
+                      proctoringSessionId={
+                        (proctoring.session?.id || round.proctoring_summary?.id) as string
+                      }
+                    />
+                  ) : null}
+                </div>
               ) : isInterviewRound ? (
                 <Card className="bg-slate-900/60" data-testid="placement-interview-round-card">
                   <CardHeader>
@@ -286,33 +462,54 @@ export default function PlacementRoundPage() {
                     </Button>
                   </CardContent>
                 </Card>
-              ) : round.round_type === "coding" ? (
-                <CodingAssessment
-                  items={roundData.items}
-                  sandboxAvailable={roundData.coding_sandbox.available}
-                  sandboxReason={roundData.coding_sandbox.reason}
-                  submissions={roundData.coding_submissions}
-                  isSubmittingCode={isSubmittingCode}
-                  isFinalizingRound={isSubmitting}
-                  onSubmitCode={handleSubmitCode}
-                  onFinalizeRound={() => handleSubmitAssessment(`code-${Date.now()}`)}
-                />
-              ) : round.round_type === "aptitude" ? (
-                <AptitudeAssessment
-                  items={roundData.items}
-                  initialRemainingSeconds={attempt?.remaining_seconds ?? round.duration_minutes * 60}
-                  isSubmitting={isSubmitting}
-                  onSaveAnswer={handleSaveAnswer}
-                  onSubmitRound={handleSubmitAssessment}
-                />
               ) : (
-                <TechnicalAssessment
-                  items={roundData.items}
-                  initialRemainingSeconds={attempt?.remaining_seconds ?? round.duration_minutes * 60}
-                  isSubmitting={isSubmitting}
-                  onSaveAnswer={handleSaveAnswer}
-                  onSubmitRound={handleSubmitAssessment}
-                />
+                <div className="space-y-4">
+                  <ActiveProctoringStrip
+                    active={proctoring.session?.status === "active"}
+                    faceState={proctoring.camera.faceState}
+                    faceCount={proctoring.camera.faceCount}
+                    faceConfidence={proctoring.camera.confidence}
+                    audioState={proctoring.audio.activityState}
+                    isFullscreen={proctoring.isFullscreen}
+                    cameraStream={proctoring.camera.cameraStream}
+                    attachVideoElement={proctoring.camera.attachVideoElement}
+                    warning={proctoring.activeWarning}
+                    onDismissWarning={proctoring.dismissWarning}
+                    onEnterFullscreen={() => void requestInterviewFullscreen()}
+                  />
+                  {round.round_type === "coding" ? (
+                    <CodingAssessment
+                      items={roundData.items}
+                      sandboxAvailable={roundData.coding_sandbox.available}
+                      sandboxReason={roundData.coding_sandbox.reason}
+                      submissions={roundData.coding_submissions}
+                      isSubmittingCode={isSubmittingCode}
+                      isFinalizingRound={isSubmitting}
+                      onSubmitCode={handleSubmitCode}
+                      onFinalizeRound={() => handleSubmitAssessment(`code-${Date.now()}`)}
+                    />
+                  ) : round.round_type === "aptitude" ? (
+                    <AptitudeAssessment
+                      items={roundData.items}
+                      initialRemainingSeconds={
+                        attempt?.remaining_seconds ?? round.duration_minutes * 60
+                      }
+                      isSubmitting={isSubmitting}
+                      onSaveAnswer={handleSaveAnswer}
+                      onSubmitRound={handleSubmitAssessment}
+                    />
+                  ) : (
+                    <TechnicalAssessment
+                      items={roundData.items}
+                      initialRemainingSeconds={
+                        attempt?.remaining_seconds ?? round.duration_minutes * 60
+                      }
+                      isSubmitting={isSubmitting}
+                      onSaveAnswer={handleSaveAnswer}
+                      onSubmitRound={handleSubmitAssessment}
+                    />
+                  )}
+                </div>
               )}
             </>
           )}

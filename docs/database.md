@@ -242,3 +242,16 @@ Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 - **`placement_round_results` (`PlacementRoundResult`)**: Backend-graded scores, negative marking deductions, qualification verdict, and `announced_at` gate.
 - **`placement_final_reports` (`PlacementFinalReport`)**: Final simulation summary (`outcome`, category averages, preparation plan, next simulation suggestion, disclaimer).
 - **`placement_audit_events` (`PlacementAuditEvent`)**: Audit log for drive transitions and admin mutations.
+
+---
+
+## Phase 7 Tables (`apps.proctoring`)
+
+- **`proctoring_policies` (`ProctoringPolicy`)**: Versioned integrity policies (`require_consent`, `require_camera`, `require_microphone`, `require_fullscreen`, `allow_browser_only_fallback`, `sensitivity`, `store_evidence_snapshots=False`, `retention_days`, `event_weights`, `warning_thresholds`).
+- **`proctoring_sessions` (`ProctoringSession`)**: Reusable session linked to `interview_session` or `placement_round` (+ `placement_drive`) with conditional uniqueness constraints (`proctoring_active_interview_uniq`, `proctoring_active_placement_round_uniq`), sensor/fullscreen status fields, `risk_score`, `risk_level`, `review_status`, and `retain_until` / `retention_purged_at`.
+- **`proctoring_consents` (`ProctoringConsent`)**: Informed consent snapshot (`accepted`, `disclosed_sensors`, `disclosed_local_processing`, `disclosed_transmitted_data`, `retention_days`).
+- **`proctoring_events` (`ProctoringEvent`)**: Structured telemetry events (`event_type`, `category`, `classification`, `detection_source`, `verification_status`, `severity`, `confidence`, `duration_ms`, `is_duplicate_suppressed`, `weight_applied`, `warning_triggered`, `review_state`) with unique idempotency constraint `proctoring_event_client_id_uniq`.
+- **`proctoring_risk_snapshots` (`ProctoringRiskSnapshot`)**: Audit history of server risk recalculations.
+- **`proctoring_reviews` (`ProctoringReview`)**: Human review status separating `candidate_summary_note` from `private_admin_notes`.
+- **`proctoring_appeals` (`ProctoringAppeal`)**: Candidate-submitted appeals with `reason_category`, written `explanation`, and admin `resolution_note` (separate from `private_admin_notes`).
+- **`proctoring_audit_logs` (`ProctoringAuditLog`)**: Immutable log of session lifecycle, consent, admin resolutions, appeal decisions, and retention purges.

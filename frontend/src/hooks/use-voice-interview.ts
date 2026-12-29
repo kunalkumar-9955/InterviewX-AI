@@ -153,6 +153,7 @@ export function useVoiceInterview({
 
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [activeMicStream, setActiveMicStream] = useState<MediaStream | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const shouldReconnectRef = useRef(true);
@@ -523,6 +524,7 @@ export function useVoiceInterview({
       if (micStreamRef.current) {
         micStreamRef.current.getTracks().forEach((t) => t.stop());
         micStreamRef.current = null;
+        setActiveMicStream(null);
       }
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(
@@ -663,6 +665,7 @@ export function useVoiceInterview({
       }
 
       micStreamRef.current = stream;
+      setActiveMicStream(stream);
       const track = stream.getAudioTracks()[0];
       const detectedLabel = track?.label || "Microphone ready";
       setMicLabel(detectedLabel);
@@ -1969,6 +1972,7 @@ export function useVoiceInterview({
     setVoiceError,
     cameraEnabled,
     cameraStream,
+    activeMicStream,
     checkMediaDevices,
     enterFullscreen,
     exitFullscreen,

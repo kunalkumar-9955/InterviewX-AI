@@ -1,3 +1,5 @@
+import type { ProctoringSessionCompact } from "@/types/proctoring";
+
 export type CompanyCategory =
   | "it_services"
   | "product_faang"
@@ -170,6 +172,7 @@ export interface PlacementRound {
   status: RoundStatus;
   interview_session_id: string | null;
   result_released: boolean;
+  proctoring_summary?: ProctoringSessionCompact | null;
   started_at: string | null;
   submitted_at: string | null;
   completed_at: string | null;

@@ -138,3 +138,5 @@ npm.cmd run test:e2e
 - [Company Placement Simulator Guide](docs/placements.md)
 - [Company Template Source Policy](docs/company-template-source-policy.md)
 - [OS-Specific Setup Guide](docs/setup.md)
+- [Phase 7 Proctoring & Privacy Policy](docs/proctoring.md)
+- [Browser & Hardware Limitations](docs/browser-limitations.md)

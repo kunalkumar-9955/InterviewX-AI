@@ -55,6 +55,7 @@ class UserSerializer(serializers.ModelSerializer):
             "full_name",
             "email",
             "is_active",
+            "is_staff",
             "date_joined",
             "last_login",
             "created_at",

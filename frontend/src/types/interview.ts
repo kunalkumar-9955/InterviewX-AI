@@ -1,3 +1,5 @@
+import type { ProctoringSessionCompact } from "@/types/proctoring";
+
 export type InterviewType = "hr" | "technical" | "behavioral" | "mixed";
 export type InterviewPersona =
   | "friendly_hr"
@@ -82,6 +84,7 @@ export interface InterviewSessionDetail extends InterviewSessionSummary {
     round_name: string;
     company_name: string;
   } | null;
+  proctoring_summary?: ProctoringSessionCompact | null;
 }
 
 export interface CreateInterviewPayload {

@@ -72,3 +72,8 @@ Daphne ASGI Server (:8000 — HTTP + WebSockets /ws/interviews/<id>/)
 - **`components/interviews/`**: Interview badges (`interview-badges.tsx`) and distraction-free 2-participant `ActiveInterviewStudio` (`active-interview-studio.tsx`).
 - **`components/evaluations/`**: `EvaluationProcessingCard`, `CategoryPerformanceChart`, `QuestionEvaluationAccordion`, `ImprovementPlanPanel`, and `PerformanceHistoryPanel`.
 - **`components/placements/` & `/placements/*`**: Company cards, details, role selector, round timeline, multi-day schedule/clock controls, `AptitudeAssessment`, `TechnicalAssessment`, `CodingAssessment` (with explicit sandbox availability guard), `RoundResultCard`, `FinalPlacementReportCard`, and `PlacementHistoryPanel`.
+- **`apps/proctoring` (Backend) & `hooks/use-proctoring.ts` + `components/proctoring/` + `/admin/proctoring` (Frontend)**:
+  - Reusable integrity layer serving both standalone interviews (`/interviews/[id]`) and placement assessment rounds (`/placements/[driveId]/round/[roundId]`).
+  - Client browser DOM monitoring (`useBrowserMonitor`), local MediaPipe Tasks Vision `FaceLandmarker` monitoring (`useCameraMonitor` using local WASM & `.task` assets under `frontend/public/mediapipe/`), and non-biometric Web Audio spectral VAD (`useAudioMonitor` coordinating cleanly with Phase 4 microphone streams without interrupting TTS/STT).
+  - Server-side deterministic risk calculator (`risk_engine.py`), warning escalation, privacy sanitizer (`evidence_service.py`), retention enforcement, candidate appeal workflow, and audited staff review console (`/admin/proctoring`).
+  - Related documentation: [Phase 7 Proctoring Policy](proctoring.md) and [Browser Limitations](browser-limitations.md).

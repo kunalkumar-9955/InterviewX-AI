@@ -71,3 +71,11 @@
    npm install
    npm run dev -- -H 127.0.0.1 -p 3000
    ```
+
+### Phase 7 Proctoring Policies & Assets
+```bash
+cd backend
+python manage.py seed_proctoring_policies
+python manage.py purge_expired_proctoring_records --dry-run
+```
+Browser-local `@mediapipe/tasks-vision` WASM (`vision_wasm_*`) and `face_landmarker.task` are served statically from `frontend/public/mediapipe/`.

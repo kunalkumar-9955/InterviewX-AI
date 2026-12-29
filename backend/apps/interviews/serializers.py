@@ -144,6 +144,7 @@ class InterviewSessionDetailSerializer(InterviewSessionListSerializer):
     evaluation_summary = serializers.SerializerMethodField()
     has_pending_answer = serializers.SerializerMethodField()
     placement_context = serializers.SerializerMethodField()
+    proctoring_summary = serializers.SerializerMethodField()
 
     class Meta(InterviewSessionListSerializer.Meta):
         fields = InterviewSessionListSerializer.Meta.fields + (
@@ -160,6 +161,7 @@ class InterviewSessionDetailSerializer(InterviewSessionListSerializer):
             "turns",
             "evaluation_summary",
             "placement_context",
+            "proctoring_summary",
         )
         read_only_fields = fields
 
@@ -182,3 +184,9 @@ class InterviewSessionDetailSerializer(InterviewSessionListSerializer):
             "round_name": pr.name,
             "company_name": pr.drive.company.name if pr.drive_id else "",
         }
+
+    def get_proctoring_summary(self, obj: InterviewSession) -> dict[str, Any] | None:
+        from apps.proctoring.services.session_service import serialize_compact_proctoring_summary
+
+        ps = obj.proctoring_sessions.select_related("policy").order_by("-created_at").first()
+        return serialize_compact_proctoring_summary(ps)

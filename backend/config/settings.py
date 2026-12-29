@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.voice",
     "apps.evaluations",
     "apps.placements",
+    "apps.proctoring",
 ]
 
 MIDDLEWARE = [
@@ -176,6 +177,13 @@ VOICE_AUDIO_SAMPLE_RATE = int(os.getenv("VOICE_AUDIO_SAMPLE_RATE", "16000"))
 # Phase 5: Evaluation Engine settings
 EVALUATION_AUTO_BACKGROUND = _env_bool("EVALUATION_AUTO_BACKGROUND", default=True)
 
+# Phase 7: Intelligent Proctoring & Assessment Integrity settings
+PROCTORING_ENABLED = _env_bool("PROCTORING_ENABLED", default=True)
+PROCTORING_DEFAULT_RETENTION_DAYS = int(os.getenv("PROCTORING_DEFAULT_RETENTION_DAYS", "30"))
+PROCTORING_STORE_RAW_MEDIA_DEFAULT = False
+PROCTORING_MAX_EVENT_BATCH = int(os.getenv("PROCTORING_MAX_EVENT_BATCH", "25"))
+PROCTORING_MAX_METADATA_BYTES = int(os.getenv("PROCTORING_MAX_METADATA_BYTES", "4096"))
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
@@ -191,6 +199,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "interview_ai": os.getenv("INTERVIEW_AI_RATE_LIMIT", "30/minute"),
         "interview_tts": os.getenv("VOICE_TTS_RATE_LIMIT", "60/minute"),
+        "proctoring_events": os.getenv("PROCTORING_EVENTS_RATE_LIMIT", "120/minute"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.common.exceptions.custom_exception_handler",

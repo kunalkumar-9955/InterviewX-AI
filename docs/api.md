@@ -197,3 +197,30 @@ All candidate endpoints require `Authorization: Bearer <access_token>` and enfor
 - **POST** `/api/v1/placements/admin/templates/`, **PATCH** `/api/v1/placements/admin/templates/{template_id}/`
 - **GET** `/api/v1/placements/admin/stats/` — Aggregate statistics, flagged results, and `PlacementAuditEvent` logs.
 - **POST** `/api/v1/placements/admin/results/{result_id}/review/` — Admin approval/override for `needs_review` rounds.
+
+---
+
+## Phase 7: Intelligent Proctoring & Assessment Integrity (`/api/v1/proctoring/`)
+
+All proctoring endpoints use strict candidate ownership (`IsProctoringSessionOwner`) or staff privileges (`IsProctoringAdmin`). Client telemetry never dictates risk scores directly; all scoring runs deterministically on the backend.
+
+### Policies & Session Lifecycle
+- **GET** `/api/v1/proctoring/policies/` — List active monitoring policies and honest local CV/Audio capability descriptors.
+- **GET/POST** `/api/v1/proctoring/sessions/` — List user sessions or create/reuse an active `ProctoringSession` bound to an owned `interview_session_id` or `placement_round_id`.
+- **GET** `/api/v1/proctoring/sessions/{id}/` — Retrieve session state, consent record, and candidate-safe review status.
+- **POST** `/api/v1/proctoring/sessions/{id}/consent/` — Record explicit informed acceptance or decline before any sensors activate.
+- **POST** `/api/v1/proctoring/sessions/{id}/preflight/` — Persist camera/mic/fullscreen/vision readiness checks and optionally start monitoring (`start_monitoring: true`).
+- **GET/POST** `/api/v1/proctoring/sessions/{id}/events/` — Retrieve session timeline or ingest rate-limited (`120/minute` scoped throttle) telemetry events (`tab_hidden`, `fullscreen_exited`, `face_absent`, `multiple_faces`, `head_pose_away`, `background_speech_indicator`, `camera_disconnected`, etc.). Rejects raw video/audio base64 payloads by policy.
+- **POST** `/api/v1/proctoring/sessions/{id}/complete/` — Finalize monitoring, recompute authoritative risk score, set `retain_until`, and queue `ProctoringReview` if warranted.
+- **GET** `/api/v1/proctoring/sessions/{id}/summary/` — Retrieve post-assessment integrity report and explanation disclaimer (`private_admin_notes` strictly excluded).
+- **GET/POST** `/api/v1/proctoring/sessions/{id}/appeals/` — List or submit candidate appeals referencing optional flagged events.
+- **DELETE** `/api/v1/proctoring/sessions/{id}/telemetry/` — Candidate retention deletion request scrubbing metadata on completed sessions not under active human review.
+
+### WebSocket Channel
+- **WS** `ws://.../ws/proctoring/{session_id}/` — Authenticated via `{ "type": "auth", "token": "<access_jwt>" }`; supports `{ "type": "proctoring.events", ... }` streaming with server risk acknowledgements (`proctoring.ack`).
+
+### Administrative Review & Appeals (`IsProctoringAdmin`)
+- **GET** `/api/v1/proctoring/admin/reviews/` — List flagged sessions and pending appeal counts.
+- **GET** `/api/v1/proctoring/admin/reviews/{id}/` — Full review detail including events, risk snapshots, appeals, audit trail, and `private_admin_notes`.
+- **POST** `/api/v1/proctoring/admin/reviews/{id}/resolve/` — Mark individual events `valid | invalid | inconclusive`, recalculate risk, set outcome (`cleared`, `inconclusive`, `needs_more_info`, `flagged_confirmed`), and append `ProctoringAuditLog`.
+- **POST** `/api/v1/proctoring/admin/appeals/{id}/resolve/` — Resolve candidate appeals (`accepted`, `rejected`, `needs_more_info`) with audit trail.

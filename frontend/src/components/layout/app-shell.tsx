@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  ShieldCheck,
   User as UserIcon,
   X,
 } from "lucide-react";
@@ -44,6 +45,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const effectiveNavItems = user?.is_staff
+    ? [...navItems, { href: "/admin/proctoring", label: "Integrity Reviews", icon: ShieldCheck }]
+    : navItems;
 
   async function handleLogout() {
     setIsLoggingOut(true);
@@ -66,7 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-8">
             <BrandLogo href="/dashboard" />
             <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
-              {navItems.map((item) => {
+              {effectiveNavItems.map((item) => {
                 const Icon = item.icon;
                 const active =
                   pathname === item.href ||
@@ -145,7 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
             <nav className="flex flex-col gap-1">
-              {navItems.map((item) => {
+              {effectiveNavItems.map((item) => {
                 const Icon = item.icon;
                 const active =
                   pathname === item.href ||

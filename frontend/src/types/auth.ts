@@ -14,6 +14,7 @@ export interface User {
   full_name: string;
   email: string;
   is_active: boolean;
+  is_staff?: boolean;
   date_joined: string;
   last_login: string | null;
   created_at: string;

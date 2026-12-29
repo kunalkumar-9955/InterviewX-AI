@@ -199,6 +199,7 @@ class CreatePlacementDriveSerializer(serializers.Serializer):
 class PlacementRoundSerializer(serializers.ModelSerializer):
     interview_session_id = serializers.UUIDField(read_only=True, allow_null=True)
     result_released = serializers.SerializerMethodField()
+    proctoring_summary = serializers.SerializerMethodField()
 
     class Meta:
         model = PlacementRound
@@ -223,6 +224,7 @@ class PlacementRoundSerializer(serializers.ModelSerializer):
             "status",
             "interview_session_id",
             "result_released",
+            "proctoring_summary",
             "started_at",
             "submitted_at",
             "completed_at",
@@ -234,6 +236,12 @@ class PlacementRoundSerializer(serializers.ModelSerializer):
         if res is None:
             return False
         return res.is_released_for_drive(obj.drive)
+
+    def get_proctoring_summary(self, obj: PlacementRound):
+        from apps.proctoring.services.session_service import serialize_compact_proctoring_summary
+
+        ps = obj.proctoring_sessions.select_related("policy").order_by("-created_at").first()
+        return serialize_compact_proctoring_summary(ps)
 
 
 class PlacementDriveListSerializer(serializers.ModelSerializer):

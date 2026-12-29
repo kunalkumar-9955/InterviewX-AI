@@ -97,7 +97,7 @@ export default function DashboardPage() {
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
                 <Badge variant="success">Account Active</Badge>
-                <Badge variant="secondary">Phase 6: Placement Drive Simulator</Badge>
+                <Badge variant="secondary">Phase 7: Intelligent Proctoring &amp; Integrity</Badge>
               </div>
               <h1 className="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
                 Welcome back, {user?.full_name}

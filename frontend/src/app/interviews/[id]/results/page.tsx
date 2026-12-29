@@ -32,6 +32,7 @@ import {
   PERSONA_LABELS,
 } from "@/components/interviews/interview-badges";
 import { AppShell } from "@/components/layout/app-shell";
+import { IntegrityReport } from "@/components/proctoring/integrity-report";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -641,6 +642,10 @@ export default function InterviewResultsPage() {
                   ) : null}
                 </CardContent>
               </Card>
+
+              {session.proctoring_summary?.id ? (
+                <IntegrityReport proctoringSessionId={session.proctoring_summary.id} />
+              ) : null}
             </>
           )}
         </div>
