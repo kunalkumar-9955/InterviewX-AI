@@ -24,6 +24,7 @@
    python -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    .\.venv\Scripts\python.exe manage.py migrate
+   .\.venv\Scripts\python.exe manage.py seed_placement_catalogue
    .\.venv\Scripts\daphne.exe -b 127.0.0.1 -p 8000 config.asgi:application
    ```
    > Optional offline STT model (Phase 4): Download `vosk-model-small-en-us-0.15` into `backend/private_storage/models/vosk-model-small-en-us-0.15` so `VOICE_STT_PROVIDER=local_vosk` runs 100% offline.

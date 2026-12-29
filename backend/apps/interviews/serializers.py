@@ -143,6 +143,7 @@ class InterviewSessionDetailSerializer(InterviewSessionListSerializer):
     turns = InterviewTurnPublicSerializer(many=True, read_only=True)
     evaluation_summary = serializers.SerializerMethodField()
     has_pending_answer = serializers.SerializerMethodField()
+    placement_context = serializers.SerializerMethodField()
 
     class Meta(InterviewSessionListSerializer.Meta):
         fields = InterviewSessionListSerializer.Meta.fields + (
@@ -158,6 +159,7 @@ class InterviewSessionDetailSerializer(InterviewSessionListSerializer):
             "has_pending_answer",
             "turns",
             "evaluation_summary",
+            "placement_context",
         )
         read_only_fields = fields
 
@@ -168,3 +170,15 @@ class InterviewSessionDetailSerializer(InterviewSessionListSerializer):
 
     def get_has_pending_answer(self, obj: InterviewSession) -> bool:
         return obj.turns.filter(spoken_response="").exclude(candidate_answer="").exists()
+
+    def get_placement_context(self, obj: InterviewSession) -> dict[str, Any] | None:
+        pr = getattr(obj, "placement_round", None)
+        if pr is None:
+            return None
+        return {
+            "drive_id": str(pr.drive_id),
+            "round_id": str(pr.id),
+            "round_number": pr.round_number,
+            "round_name": pr.name,
+            "company_name": pr.drive.company.name if pr.drive_id else "",
+        }

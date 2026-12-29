@@ -75,6 +75,13 @@ export interface InterviewSessionDetail extends InterviewSessionSummary {
   has_pending_answer: boolean;
   turns: InterviewTurn[];
   evaluation_summary: InterviewEvaluationSummary | null;
+  placement_context?: {
+    drive_id: string;
+    round_id: string;
+    round_number: number;
+    round_name: string;
+    company_name: string;
+  } | null;
 }
 
 export interface CreateInterviewPayload {

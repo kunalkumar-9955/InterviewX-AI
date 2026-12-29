@@ -1,4 +1,4 @@
-# Architecture Overview — InterviewX AI (Phase 1 – Phase 5)
+# Architecture Overview — InterviewX AI (Phase 1 – Phase 6)
 
 ## Architectural Style
 
@@ -20,6 +20,8 @@ Daphne ASGI Server (:8000 — HTTP + WebSockets /ws/interviews/<id>/)
    │                     ordered TranscriptSegment / AudioSession / VoiceEvent persistence)
    └── apps.evaluations (post-interview transcript analyzer, rubric scoring engine, evidence filter,
                          answer evaluator, learning planner, historical trend builder, background orchestrator)
+   └── apps.placements  (company catalogue, versioned templates, eligibility checker, multi-day scheduler,
+                         aptitude/technical/coding engines, Phase 3-5 round orchestration, admin audit)
    │
    ├──► PostgreSQL 18 (interviewx_db)
    ├──► Private Filesystem Storage (backend/private_storage/)
@@ -69,3 +71,4 @@ Daphne ASGI Server (:8000 — HTTP + WebSockets /ws/interviews/<id>/)
 - **`components/resumes/`**: Upload card (drag-and-drop + progress), status badges, editable extracted profile panel, and AI analysis panel.
 - **`components/interviews/`**: Interview badges (`interview-badges.tsx`) and distraction-free 2-participant `ActiveInterviewStudio` (`active-interview-studio.tsx`).
 - **`components/evaluations/`**: `EvaluationProcessingCard`, `CategoryPerformanceChart`, `QuestionEvaluationAccordion`, `ImprovementPlanPanel`, and `PerformanceHistoryPanel`.
+- **`components/placements/` & `/placements/*`**: Company cards, details, role selector, round timeline, multi-day schedule/clock controls, `AptitudeAssessment`, `TechnicalAssessment`, `CodingAssessment` (with explicit sandbox availability guard), `RoundResultCard`, `FinalPlacementReportCard`, and `PlacementHistoryPanel`.

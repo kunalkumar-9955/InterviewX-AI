@@ -160,3 +160,40 @@ All Phase 5 endpoints require `Authorization: Bearer <access_token>` and strictl
 ### 6. Evaluation Detail & Retry
 - **GET** `/api/v1/evaluations/{evaluation_id}/` — Retrieve report by evaluation ID (`IsEvaluationOwner`).
 - **POST** `/api/v1/evaluations/{evaluation_id}/retry/` (`InterviewAIThrottle`) — Safely retries `failed`, `needs_review`, or stale `processing` jobs (`202 Accepted`; returns `409 Conflict` if actively running).
+
+---
+
+## Phase 6: Company Placement Drive Simulator (Authenticated)
+
+All candidate endpoints require `Authorization: Bearer <access_token>` and enforce `user=request.user` ownership (`404 Not Found` across users). Administrative endpoints enforce `IsPlacementAdmin` (`is_staff` / `is_superuser`, `403 Forbidden` for regular users).
+
+### Catalogue & Eligibility
+- **GET** `/api/v1/placements/companies/` (`?search=&category=&role=`) — Browse active companies.
+- **GET** `/api/v1/placements/companies/{company_id}/` — Company detail, roles, verification status, source references, and disclaimer.
+- **GET** `/api/v1/placements/companies/{company_id}/roles/` — Active job roles and recruitment templates.
+- **GET** `/api/v1/placements/templates/` (`?company_id=&role_id=`) — Active versioned templates.
+- **POST** `/api/v1/placements/eligibility-check/` — Evaluates candidate inputs + optional resume context (`eligible`, `ineligible`, `unknown`) without inventing missing fields.
+
+### Placement Drives, Rounds & Assessments
+- **POST** `/api/v1/placements/drives/` — Registers a simulation drive with frozen `template_snapshot`, round schedule (`accelerated_practice` / `multi_day_simulation` / `custom_schedule`), and duplicate active drive guard (`409` unless `allow_duplicate_active=true`).
+- **GET** `/api/v1/placements/drives/` — List candidate's placement drives.
+- **GET** `/api/v1/placements/drives/{drive_id}/` & `/overview/` — Complete round timeline preview, schedule, thresholds, and disclaimer.
+- **POST** `/api/v1/placements/drives/{drive_id}/start/` — Activates drive (`in_progress`) and ensures Round 1 is unlocked.
+- **POST** `/api/v1/placements/drives/{drive_id}/cancel/` — Withdraws drive cleanly.
+- **POST** `/api/v1/placements/drives/{drive_id}/advance-clock/` — Advances simulation clock (`hours`/`minutes`) for accelerated testing of delayed multi-day result announcements.
+- **GET** `/api/v1/placements/drives/{drive_id}/rounds/` — List rounds for the drive.
+- **POST** `/api/v1/placements/drives/{drive_id}/rounds/{round_id}/start/` — Unlocks active `upcoming` round (rejects `locked` rounds with `400`), initializes timed `AssessmentAttempt` or creates linked Phase 3 `InterviewSession`.
+- **GET** `/api/v1/placements/drives/{drive_id}/rounds/{round_id}/questions/` — Active questions (strips `correct_answer` and `hidden_test_cases`), server `remaining_seconds`, saved answers, and `coding_sandbox` availability.
+- **POST** `/api/v1/placements/drives/{drive_id}/rounds/{round_id}/answers/` — Auto-saves answers while enforcing server `expires_at` (`auto_expired: true` triggers immediate submission).
+- **POST** `/api/v1/placements/drives/{drive_id}/rounds/{round_id}/coding-submit/` — Saves source code cleanly; marks `execution_unavailable` when no isolated sandbox runner exists.
+- **POST** `/api/v1/placements/drives/{drive_id}/rounds/{round_id}/submit/` (`InterviewAIThrottle`) — Idempotent grading (objective + AI subjective + Phase 5 interview sync), negative marking, section thresholds, and progression.
+- **GET** `/api/v1/placements/drives/{drive_id}/rounds/{round_id}/result/` — Returns announced round result (`result_pending` masked until `effective_now >= result_release_at`).
+- **GET** `/api/v1/placements/drives/{drive_id}/results/` — Full `PlacementFinalReport` + announced round results.
+- **GET** `/api/v1/placements/history/` — Past drives and simulation metrics.
+
+### Placement Administration (`IsPlacementAdmin`)
+- **GET/POST** `/api/v1/placements/admin/companies/`, **PATCH** `/api/v1/placements/admin/companies/{company_id}/`
+- **POST** `/api/v1/placements/admin/companies/{company_id}/roles/`
+- **POST** `/api/v1/placements/admin/templates/`, **PATCH** `/api/v1/placements/admin/templates/{template_id}/`
+- **GET** `/api/v1/placements/admin/stats/` — Aggregate statistics, flagged results, and `PlacementAuditEvent` logs.
+- **POST** `/api/v1/placements/admin/results/{result_id}/review/` — Admin approval/override for `needs_review` rounds.

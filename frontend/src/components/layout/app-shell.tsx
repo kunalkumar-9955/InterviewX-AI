@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Briefcase,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -33,6 +34,7 @@ const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/resumes", label: "Resumes", icon: FileText },
   { href: "/interviews", label: "Interviews", icon: MessageSquare },
+  { href: "/placements", label: "Placements", icon: Briefcase },
   { href: "/profile", label: "Profile", icon: UserIcon },
 ];
 

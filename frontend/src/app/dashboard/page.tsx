@@ -97,19 +97,22 @@ export default function DashboardPage() {
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
                 <Badge variant="success">Account Active</Badge>
-                <Badge variant="secondary">Phase 5: AI Evaluation &amp; Reports</Badge>
+                <Badge variant="secondary">Phase 6: Placement Drive Simulator</Badge>
               </div>
               <h1 className="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
                 Welcome back, {user?.full_name}
               </h1>
               <p className="text-sm text-slate-400">
-                Upload resumes, configure dynamic AI interviews tailored to your background, and
-                review detailed post-interview evaluations.
+                Upload resumes, configure dynamic AI interviews, and simulate multi-round company
+                placement drives.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Button asChild variant="outline">
                 <Link href="/resumes">Manage Resumes</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href="/placements">Placement Drives</Link>
               </Button>
               <Button asChild>
                 <Link href="/interviews/new">Start AI Interview</Link>

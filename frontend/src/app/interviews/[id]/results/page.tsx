@@ -223,12 +223,23 @@ export default function InterviewResultsPage() {
               </Link>
             </Button>
 
-            <Button asChild size="sm">
-              <Link href="/interviews/new">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                New Interview
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {session?.placement_context ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link
+                    href={`/placements/${session.placement_context.drive_id}/round/${session.placement_context.round_id}`}
+                  >
+                    Return to Placement Drive ({session.placement_context.company_name})
+                  </Link>
+                </Button>
+              ) : null}
+              <Button asChild size="sm">
+                <Link href="/interviews/new">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New Interview
+                </Link>
+              </Button>
+            </div>
           </div>
 
           {isLoading ? (

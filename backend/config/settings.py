@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "apps.interviews",
     "apps.voice",
     "apps.evaluations",
+    "apps.placements",
 ]
 
 MIDDLEWARE = [

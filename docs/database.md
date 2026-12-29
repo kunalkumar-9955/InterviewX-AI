@@ -1,4 +1,4 @@
-# Database Schema — InterviewX AI (Phase 1 – Phase 5)
+# Database Schema — InterviewX AI (Phase 1 – Phase 6)
 
 Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 
@@ -224,3 +224,21 @@ Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 | `recommended_focus` | `JSONB` | Top priority topic list |
 | `estimated_total_minutes` | `INTEGER` | Sum of study minutes across normalized items |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | Audit timestamps |
+
+---
+
+## Phase 6 Tables (`apps.placements`)
+
+- **`placement_companies` (`Company`)**: Catalogue company profiles (`name`, `slug`, `industry`, `company_category`, `official_website`, `is_active`).
+- **`placement_company_roles` (`CompanyRole`)**: Company job tracks (`title`, `experience_level`, `required_skills`, `technical_topics`, `aptitude_requirements`, `interview_focus_areas`), unique `(company, slug)`.
+- **`placement_recruitment_templates` (`CompanyRecruitmentTemplate`)**: Versioned (`(company, role, version)` unique) recruitment patterns with `source_type`, `source_reference`, `verification_status`, `last_verified_at`, `affiliation_disclaimer`, and `eligibility_criteria`.
+- **`placement_round_templates` (`RecruitmentRoundTemplate`)**: Round specs (`round_number`, `round_type`, `duration_minutes`, `question_count`, `max_marks`, `passing_percentage`, `negative_marking_ratio`, `day_offset`, `result_delay_minutes`).
+- **`placement_drives` (`PlacementDrive`)**: Candidate-owned simulations freezing `template_snapshot`, `schedule_mode`, `eligibility_status`, `simulated_clock_offset_minutes`, and `final_outcome`, with conditional unique constraint `placement_drive_active_uniq`.
+- **`placement_registrations` (`PlacementRegistration`)**: Registration confirmation and eligibility snapshot linked 1:1 to `PlacementDrive`.
+- **`placement_rounds` (`PlacementRound`)**: Drive rounds (`status`, UTC schedule timestamps, optional 1:1 link `interview_session_id` to `interview_sessions`).
+- **`placement_assessment_questions` (`AssessmentQuestion`)**: Original practice question bank (`mcq`, `multiple_select`, `numerical`, `short_answer`, `code_output`, `sql_query`, `conceptual`, `coding_problem`).
+- **`placement_assessment_attempts` (`AssessmentAttempt`)** & **`placement_assessment_answers` (`AssessmentAnswer`)**: Server-timed assessment sessions and candidate answers.
+- **`placement_coding_submissions` (`CodingSubmission`)**: Persisted code submissions and sandbox execution status (`execution_unavailable` when isolated sandbox absent).
+- **`placement_round_results` (`PlacementRoundResult`)**: Backend-graded scores, negative marking deductions, qualification verdict, and `announced_at` gate.
+- **`placement_final_reports` (`PlacementFinalReport`)**: Final simulation summary (`outcome`, category averages, preparation plan, next simulation suggestion, disclaimer).
+- **`placement_audit_events` (`PlacementAuditEvent`)**: Audit log for drive transitions and admin mutations.

@@ -7,6 +7,7 @@ InterviewX AI is an AI-powered interview preparation and company-based recruitme
 - **Phase 3 (Complete)**: Dynamic AI Interview Engine — configurable interview sessions (`hr`, `technical`, `behavioral`, `mixed`) and interviewer personas (`friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer`), resume-grounded dynamic question generation, natural multi-turn orchestration (`acknowledge`, `clarify`, `probe`, `challenge`, `transition`, `explain`), bounded context management, row-locked concurrency + duplicate-submission protection, pause/resume/end lifecycle, and post-interview evaluation.
 - **Phase 4 (Complete)**: Real-Time Voice & Video Interview — Django Channels + Daphne ASGI WebSockets (`/ws/interviews/<session_id>/`), natural English neural TTS (`edge-tts` with exact `WordBoundary` sync + offline Windows SAPI fallback), local Whisper (`base.en`) & Vosk STT, VAD auto-submission, distraction-free Active Interview Studio, and synchronized transcript persistence.
 - **Phase 5 (Complete)**: AI Evaluation, Detailed Performance Reports & Personalized Improvement Engine — dedicated `apps.evaluations` domain (`InterviewEvaluation`, `QuestionEvaluation`, `ImprovementPlan`), non-blocking post-commit evaluation execution (`pending` → `processing` → `completed`/`failed`/`needs_review`), role-specific deterministic scoring rubrics, transcript-evidence verification, personalized study plans, historical compatible-rubric trend analytics, and `/interviews/[id]/results` dashboard.
+- **Phase 6 (Complete)**: Company-Based Placement Drive Simulator — `apps.placements` (`11` illustrative companies, role-specific templates, template versioning, eligibility verification with practice override, accelerated & multi-day schedules with simulation clock, aptitude/technical/coding engines, Phase 3–5 interview/evaluation round integration, admin APIs, and `/placements/*` workflows).
 
 ---
 
@@ -133,4 +134,7 @@ npm.cmd run test:e2e
 - [Resume Intelligence & AI Setup](docs/resumes.md)
 - [Dynamic AI Interview Engine](docs/interviews.md)
 - [Real-Time Voice & Speech Guide](docs/voice.md)
+- [AI Evaluation & Scoring Guide](docs/evaluations.md)
+- [Company Placement Simulator Guide](docs/placements.md)
+- [Company Template Source Policy](docs/company-template-source-policy.md)
 - [OS-Specific Setup Guide](docs/setup.md)
