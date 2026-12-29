@@ -144,16 +144,10 @@ export default function NewInterviewPage() {
       });
 
       if (startImmediately) {
-        try {
-          await interviewService.startSession(created.id);
-          toast.success("Interview started!");
-        } catch (startErr) {
-          const { message } = extractApiError(
-            startErr,
-            "Interview created as draft, but AI failed to start."
-          );
-          toast.error(message);
+        if (typeof window !== "undefined") {
+          window.sessionStorage.setItem(`ivx_autostart_${created.id}`, "1");
         }
+        toast.success("Entering interview room...");
       } else {
         toast.success("Interview configuration saved as draft.");
       }

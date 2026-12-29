@@ -205,6 +205,7 @@ export function useVoiceInterview({
   const lastFrameTimeRef = useRef<number>(0);
   const lastSpeechActivityAtRef = useRef<number | null>(null);
   const awaitingFinalSttRef = useRef<boolean>(false);
+  const partialFrozenRef = useRef<boolean>(false);
   const sttFinalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSubmittingTurnRef = useRef<boolean>(false);
 
@@ -555,6 +556,7 @@ export function useVoiceInterview({
     }
     const turnId = captureTurnIdRef.current ?? activeTurnIdRef.current;
     awaitingFinalSttRef.current = true;
+    partialFrozenRef.current = true;
     setVoiceState("processing_answer");
     setSilenceCountdownMs(0);
 
@@ -618,6 +620,7 @@ export function useVoiceInterview({
     stopAiAudio(false);
     setVoiceError(null);
     setMicInputWarning(null);
+    partialFrozenRef.current = false;
     captureTurnIdRef.current = activeTurnIdRef.current;
 
     const buildConstraints = (deviceId: string): MediaStreamConstraints => ({
@@ -1394,6 +1397,7 @@ export function useVoiceInterview({
         } else if (evtType === "interview.started") {
           isSubmittingTurnRef.current = false;
           awaitingFinalSttRef.current = false;
+          partialFrozenRef.current = false;
           if (msg.session) {
             onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
           }
@@ -1409,6 +1413,7 @@ export function useVoiceInterview({
         } else if (evtType === "interview.turn.updated") {
           isSubmittingTurnRef.current = false;
           awaitingFinalSttRef.current = false;
+          partialFrozenRef.current = false;
           if (msg.session) {
             onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
           }
@@ -1476,6 +1481,9 @@ export function useVoiceInterview({
             );
           }
         } else if (evtType === "candidate.transcript.partial") {
+          if (partialFrozenRef.current) {
+            return;
+          }
           const turnId = (msg.turn_id as string) || null;
           if (turnId && activeTurnIdRef.current && turnId !== activeTurnIdRef.current) {
             return;
@@ -1714,6 +1722,7 @@ export function useVoiceInterview({
       }
 
       isSubmittingTurnRef.current = true;
+      partialFrozenRef.current = true;
       setVoiceError(null);
       onErrorMessage(null);
       setVoiceState("submitting_answer");

@@ -148,13 +148,14 @@ AI_PROVIDER = os.getenv("AI_PROVIDER", "ollama").strip().lower()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2").strip()
 OLLAMA_THINK = _env_bool("OLLAMA_THINK", default=False)
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m").strip()
 AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", "90"))
 AI_ALLOW_EXTERNAL_PROVIDER = _env_bool("AI_ALLOW_EXTERNAL_PROVIDER", default=False)
 
 # Phase 4: Voice & Real-Time Speech settings
 VOICE_ENABLED = _env_bool("VOICE_ENABLED", default=True)
 VOICE_STT_PROVIDER = os.getenv("VOICE_STT_PROVIDER", "local_whisper").strip().lower()
-VOICE_WHISPER_MODEL = os.getenv("VOICE_WHISPER_MODEL", "small.en").strip()
+VOICE_WHISPER_MODEL = os.getenv("VOICE_WHISPER_MODEL", "base.en").strip()
 VOICE_WHISPER_MODELS_DIR = os.getenv(
     "VOICE_WHISPER_MODELS_DIR",
     str(PRIVATE_STORAGE_ROOT / "models" / "whisper"),

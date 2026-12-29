@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -64,6 +64,7 @@ export default function InterviewRoomPage() {
   const [isMutatingStatus, setIsMutatingStatus] = useState(false);
   const [turnError, setTurnError] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const autostartTriggeredRef = useRef(false);
 
   const voice = useVoiceInterview({
     sessionId,
@@ -97,6 +98,19 @@ export default function InterviewRoomPage() {
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
+
+  // Fast single-hop startup from /interviews/new directly over live WebSocket
+  useEffect(() => {
+    if (!sessionId || !session || session.status !== "draft" || !voice.wsConnected) return;
+    if (autostartTriggeredRef.current || typeof window === "undefined") return;
+    const key = `ivx_autostart_${sessionId}`;
+    if (window.sessionStorage.getItem(key) === "1") {
+      autostartTriggeredRef.current = true;
+      window.sessionStorage.removeItem(key);
+      setIsMutatingStatus(true);
+      void voice.startInterviewVoice();
+    }
+  }, [session, sessionId, voice]);
 
   async function handleStart() {
     if (!sessionId) return;

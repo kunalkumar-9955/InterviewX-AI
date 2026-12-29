@@ -64,11 +64,14 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         self._ai_task: asyncio.Task | None = None
         self._tts_task: asyncio.Task | None = None
         self._closed = False
+        self._warmup_task: asyncio.Task | None = None
         self._auth_timeout_task: asyncio.Task | None = asyncio.create_task(self._enforce_auth_timeout())
         await self.accept()
 
     async def disconnect(self, close_code):
         self._closed = True
+        if self._warmup_task and not self._warmup_task.done():
+            self._warmup_task.cancel()
         if self._auth_timeout_task and not self._auth_timeout_task.done():
             self._auth_timeout_task.cancel()
         if self._ai_task and not self._ai_task.done():
@@ -455,6 +458,27 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             transcripts=segments,
         )
 
+        # Warm local AI/STT models asynchronously in RAM without delaying interview.connected
+        import os
+        import sys
+
+        if session_obj.status in {"draft", "active"} and "pytest" not in sys.modules and not os.environ.get("PYTEST_CURRENT_TEST"):
+            self._warmup_task = asyncio.create_task(self._warm_providers_background())
+
+    async def _warm_providers_background(self):
+        try:
+            from apps.resumes.services.ai_provider import OllamaAIProvider, get_ai_provider
+
+            provider = get_ai_provider()
+            if isinstance(provider, OllamaAIProvider):
+                await asyncio.to_thread(provider.warm_up)
+            stt = STTProviderFactory.get_provider()
+            if stt.is_available()[0]:
+                # Touch model cache safely outside request critical path
+                await asyncio.to_thread(stt.create_stream_session, 16000)
+        except Exception:
+            pass
+
     async def _handle_auth_refresh(self, payload: dict):
         token = str(payload.get("token", ""))
         user = await database_sync_to_async(authenticate_jwt_user)(token)
@@ -664,6 +688,8 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         finalize_requested = bool(payload.get("finalize_requested", False))
         session_stt = self.stt_session
         self.stt_session = None
+        if self._closed:
+            return
         if session_stt is not None:
             try:
                 result = await asyncio.to_thread(session_stt.finalize)
@@ -678,33 +704,18 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
                 return
 
             if result and result.text:
-                final_seg_text = (
-                    result.text
-                    if result.provider == "local_whisper"
-                    else (result.delta_text or result.text)
-                )
-                self._stt_seg_seq += 1
-                seg_data = await self._persist_transcript(
-                    speaker=TranscriptSegment.Speaker.CANDIDATE,
-                    text=final_seg_text,
-                    segment_type=TranscriptSegment.SegmentType.ANSWER,
-                    is_final=True,
-                    seq_no=self.seq + 1,
-                    turn_id=turn_id or None,
-                    client_event_id=f"stt-final-{turn_id}-{self._stt_seg_seq}"[:64],
-                )
+                # Candidate final transcript is persisted authoritatively once in _handle_answer_complete
                 await self._send_event(
                     "candidate.transcript.final",
                     turn_id=turn_id or None,
                     text=result.text,
                     committed_text=result.committed_text or result.text,
                     partial_text="",
-                    delta_text=final_seg_text,
+                    delta_text=result.delta_text or result.text,
                     is_final=True,
                     empty=False,
                     provider=result.provider,
                     latency_ms=result.latency_ms,
-                    segment=seg_data,
                 )
                 return
 

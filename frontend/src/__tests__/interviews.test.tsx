@@ -154,7 +154,6 @@ describe("Interview Setup, History & Room UI", () => {
       },
     ]);
     const createSpy = vi.spyOn(interviewService, "createSession").mockResolvedValue(activeDetail);
-    const startSpy = vi.spyOn(interviewService, "startSession").mockResolvedValue(activeDetail);
 
     renderAuthenticated(<NewInterviewPage />);
 
@@ -163,7 +162,6 @@ describe("Interview Setup, History & Room UI", () => {
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledTimes(1);
-      expect(startSpy).toHaveBeenCalledWith("session-1");
       expect(mockPush).toHaveBeenCalledWith("/interviews/session-1");
     });
   });

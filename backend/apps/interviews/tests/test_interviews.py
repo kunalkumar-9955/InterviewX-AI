@@ -425,6 +425,39 @@ class TestInterviewEngine:
             "Explain how you designed PostgreSQL indexing in TaskFlow API?",
             ["Can you explain how you designed PostgreSQL indexing in TaskFlow API?"],
         )
+        # Short clone inside a longer multi-sentence earlier question must also be caught
+        assert is_duplicate_question(
+            "Could you share a specific project where you used Django for high-concurrency PostgreSQL queries?",
+            [
+                "Welcome to the interview. How have you scaled APIs? "
+                "Could you share a specific project where you used Django for high-concurrency PostgreSQL queries, "
+                "and what bottlenecks did you encounter?"
+            ],
+        )
+
+        from apps.interviews.services.context_builder import build_candidate_profile_context
+        from apps.interviews.services.turn_policy import (
+            strip_placeholders_and_metanotes,
+            strip_repeated_question_from_reaction,
+        )
+
+        cleaned_meta = strip_placeholders_and_metanotes(
+            "Hello [Candidate Name], tell me about Django. (Note: targets mid-level)"
+        )
+        assert "[Candidate Name]" not in cleaned_meta
+        assert "(Note:" not in cleaned_meta
+
+        deduped_reaction = strip_repeated_question_from_reaction(
+            "Thanks for sharing, Sam. How do you optimize PostgreSQL queries?",
+            "How do you optimize PostgreSQL queries?",
+        )
+        assert deduped_reaction == "Thanks for sharing, Sam."
+
+        role_only = InterviewSession.objects.create(
+            user=user_a, target_role="Backend Engineer", interview_type="technical", persona="technical_interviewer"
+        )
+        ctx = build_candidate_profile_context(role_only)
+        assert ctx.get("candidate_first_name") == user_a.full_name.split()[0]
 
     @override_settings(
         REST_FRAMEWORK={

@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 import json
 import re
+import threading
+import time
 from typing import Any
 
 import httpx
@@ -187,8 +189,38 @@ class DisabledAIProvider(BaseAIProvider):
         raise AIProviderUnavailableError(self._reason)
 
 
+_OLLAMA_WARM_LOCK = threading.Lock()
+_OLLAMA_LAST_OK: dict[tuple[str, str], float] = {}
+_OLLAMA_WARM_TTL_SECONDS = 30.0
+
+
+def _mark_ollama_warm(base_url: str, model_name: str) -> None:
+    with _OLLAMA_WARM_LOCK:
+        _OLLAMA_LAST_OK[(base_url, model_name)] = time.monotonic()
+
+
+def _is_recently_warm(base_url: str, model_name: str) -> bool:
+    with _OLLAMA_WARM_LOCK:
+        ts = _OLLAMA_LAST_OK.get((base_url, model_name))
+        return ts is not None and (time.monotonic() - ts) < _OLLAMA_WARM_TTL_SECONDS
+
+
+def _clear_ollama_warm(base_url: str, model_name: str) -> None:
+    with _OLLAMA_WARM_LOCK:
+        _OLLAMA_LAST_OK.pop((base_url, model_name), None)
+
+
+def _infer_num_predict(json_schema: dict[str, Any]) -> int:
+    req = set(json_schema.get("required") or [])
+    if "spoken_greeting" in req:
+        return 260
+    if "next_question" in req:
+        return 480
+    return 800
+
+
 class OllamaAIProvider(BaseAIProvider):
-    """Local Ollama AI provider using /api/tags and /api/chat."""
+    """Local Ollama AI provider using /api/tags, /api/generate (warm-up) and /api/chat."""
 
     def __init__(
         self,
@@ -204,6 +236,7 @@ class OllamaAIProvider(BaseAIProvider):
         self.think = (
             think if think is not None else getattr(settings, "OLLAMA_THINK", False)
         )
+        self.keep_alive = getattr(settings, "OLLAMA_KEEP_ALIVE", "30m")
 
     def _model_matches(self, installed_names: list[str]) -> bool:
         target = self.model_name.lower()
@@ -220,6 +253,7 @@ class OllamaAIProvider(BaseAIProvider):
                 resp.raise_for_status()
                 data = resp.json()
         except Exception:
+            _clear_ollama_warm(self.base_url, self.model_name)
             return (
                 False,
                 "Local Ollama AI service is not running or unreachable on this server. "
@@ -232,6 +266,7 @@ class OllamaAIProvider(BaseAIProvider):
             if isinstance(m, dict) and m.get("name")
         ]
         if not self._model_matches(models):
+            _clear_ollama_warm(self.base_url, self.model_name)
             return (
                 False,
                 f"Configured local AI model '{self.model_name}' is not installed in Ollama. "
@@ -240,6 +275,21 @@ class OllamaAIProvider(BaseAIProvider):
 
         return True, "Ollama model is available."
 
+    def warm_up(self) -> bool:
+        """Ask Ollama to preload/keep the configured model resident in RAM with zero token output."""
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.post(
+                    f"{self.base_url}/api/generate",
+                    json={"model": self.model_name, "keep_alive": self.keep_alive},
+                )
+                resp.raise_for_status()
+            _mark_ollama_warm(self.base_url, self.model_name)
+            return True
+        except Exception:
+            _clear_ollama_warm(self.base_url, self.model_name)
+            return False
+
     def chat_json(
         self,
         system_prompt: str,
@@ -247,16 +297,21 @@ class OllamaAIProvider(BaseAIProvider):
         json_schema: dict[str, Any],
         temperature: float = 0.2,
     ) -> dict[str, Any]:
-        available, reason = self.is_available()
-        if not available:
-            raise AIProviderUnavailableError(reason)
+        if not _is_recently_warm(self.base_url, self.model_name):
+            available, reason = self.is_available()
+            if not available:
+                raise AIProviderUnavailableError(reason)
 
         request_body = {
             "model": self.model_name,
             "stream": False,
             "think": self.think,
+            "keep_alive": self.keep_alive,
             "format": json_schema,
-            "options": {"temperature": temperature},
+            "options": {
+                "temperature": temperature,
+                "num_predict": _infer_num_predict(json_schema),
+            },
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -269,10 +324,13 @@ class OllamaAIProvider(BaseAIProvider):
                 resp.raise_for_status()
                 body = resp.json()
         except httpx.TimeoutException as exc:
+            _clear_ollama_warm(self.base_url, self.model_name)
             raise AIProviderUnavailableError("Local AI model request timed out.") from exc
         except Exception as exc:
+            _clear_ollama_warm(self.base_url, self.model_name)
             raise AIProviderUnavailableError("Unable to complete local AI request.") from exc
 
+        _mark_ollama_warm(self.base_url, self.model_name)
         raw_content = (body.get("message") or {}).get("content", "")
         return validate_json_against_schema(raw_content, json_schema)
 

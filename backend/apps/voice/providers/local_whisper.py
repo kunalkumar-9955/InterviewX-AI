@@ -24,8 +24,14 @@ _BLANK_MARKER_RE = re.compile(
 )
 
 
+_WHISPER_DOMAIN_PROMPT = (
+    "Technical interview terms: Python, Django REST Framework, PostgreSQL, Redis, "
+    "JWT, SQL, FastAPI, Docker, React, API, CI/CD, Kubernetes."
+)
+
+
 def _resolve_whisper_model_spec(model_name: str | None, models_dir: str | None) -> tuple[str, Path, Path]:
-    name = (model_name or getattr(settings, "VOICE_WHISPER_MODEL", "small.en")).strip()
+    name = (model_name or getattr(settings, "VOICE_WHISPER_MODEL", "base.en")).strip()
     root = Path(
         models_dir
         or getattr(settings, "VOICE_WHISPER_MODELS_DIR", "")
@@ -34,11 +40,11 @@ def _resolve_whisper_model_spec(model_name: str | None, models_dir: str | None) 
     direct = root / f"ggml-{name}.bin"
     if direct.is_file():
         return name, root, direct
-    # Graceful offline fallback to base.en only when explicitly present locally
-    if name != "base.en":
-        fallback_path = root / "ggml-base.en.bin"
-        if fallback_path.is_file():
-            return "base.en", root, fallback_path
+    # Graceful offline fallback between base.en and small.en when one is present locally
+    alt = "small.en" if name == "base.en" else "base.en"
+    fallback_path = root / f"ggml-{alt}.bin"
+    if fallback_path.is_file():
+        return alt, root, fallback_path
     return name, root, direct
 
 
@@ -163,6 +169,7 @@ class _HybridWhisperStreamSession(BaseSTTStreamSession):
             temperature=0.0,
             no_speech_thold=0.6,
             suppress_blank=True,
+            initial_prompt=_WHISPER_DOMAIN_PROMPT,
         )
         raw_text = " ".join(seg.text.strip() for seg in segments if getattr(seg, "text", None))
         cleaned = _clean_whisper_text(raw_text)

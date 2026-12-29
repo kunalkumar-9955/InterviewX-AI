@@ -108,7 +108,7 @@ def start_interview_session(
         session.save(update_fields=["is_processing_turn", "last_error", "updated_at"])
 
     session_with_resume = InterviewSession.objects.select_related(
-        "resume__extracted_profile"
+        "user__profile", "resume__extracted_profile"
     ).get(id=session_id, user=user)
 
     try:
@@ -256,7 +256,7 @@ def _complete_turn_with_ai(
     provider: BaseAIProvider | None = None,
 ) -> tuple[InterviewSession, InterviewTurn, bool]:
     session_snapshot = InterviewSession.objects.select_related(
-        "resume__extracted_profile"
+        "user__profile", "resume__extracted_profile"
     ).get(id=session_id, user=user)
     turn_snapshot = InterviewTurn.objects.get(id=turn_id, session=session_snapshot)
 

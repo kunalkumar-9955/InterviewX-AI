@@ -28,7 +28,15 @@ _STOPWORDS = {
     "a", "an", "the", "is", "are", "was", "were", "in", "on", "at", "to", "for",
     "of", "and", "or", "with", "you", "your", "can", "could", "would", "how",
     "what", "why", "tell", "me", "about", "describe", "explain", "do", "did",
+    "share", "walk", "through", "specific", "experience", "using", "used",
 }
+
+_PLACEHOLDER_RE = re.compile(
+    r"\[(?:your\s+name|candidate\s+name|interviewer\s+name|company\s+name|role|insert[^\]]*)\]",
+    re.IGNORECASE,
+)
+_META_NOTE_RE = re.compile(r"\(\s*note\s*:[^)]*\)", re.IGNORECASE)
+_SPACE_RE = re.compile(r"\s+")
 
 
 def _content_tokens(text: str) -> set[str]:
@@ -36,20 +44,67 @@ def _content_tokens(text: str) -> set[str]:
     return {w for w in words if w not in _STOPWORDS and len(w) > 2}
 
 
+def strip_placeholders_and_metanotes(text: str) -> str:
+    """Remove accidental prompt meta-notes and unfilled bracket placeholders cleanly."""
+    cleaned = _META_NOTE_RE.sub("", text or "")
+    cleaned = _PLACEHOLDER_RE.sub("", cleaned)
+    cleaned = re.sub(r"\s+([,?.!])", r"\1", cleaned)
+    return _SPACE_RE.sub(" ", cleaned).strip()
+
+
+def strip_repeated_question_from_reaction(spoken_response: str, next_question: str) -> str:
+    """Ensure spoken_response stays a concise statement reaction and never asks/repeats a question before next_question."""
+    reaction = strip_placeholders_and_metanotes(spoken_response)
+    nq = strip_placeholders_and_metanotes(next_question)
+    if not reaction:
+        return reaction
+    if not nq:
+        return reaction
+
+    nq_tokens = _content_tokens(nq)
+    sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", reaction) if s.strip()]
+    kept: list[str] = []
+    for sent in sentences:
+        sent_norm = sent.lower().rstrip(".?! ")
+        nq_norm = nq.lower().rstrip(".?! ")
+        if sent_norm == nq_norm or (len(nq_norm) >= 20 and nq_norm in sent_norm):
+            continue
+        # Strip any embedded question inside reaction when a separate next_question is present
+        if sent.endswith("?"):
+            continue
+        if nq_tokens:
+            s_toks = _content_tokens(sent)
+            if s_toks and (len(s_toks & nq_tokens) / max(1, min(len(s_toks), len(nq_tokens)))) >= 0.72:
+                continue
+        kept.append(sent)
+
+    result = " ".join(kept).strip()
+    return result or "Thank you for sharing that context."
+
+
 def is_duplicate_question(candidate_question: str, previous_questions: list[str]) -> bool:
-    """Detect whether a newly generated question is overly similar to any prior question."""
+    """Detect exact, subset-containment, or high semantic overlap against any prior question."""
     cand_norm = (candidate_question or "").strip().lower()
     if not cand_norm:
         return True
     cand_tokens = _content_tokens(cand_norm)
     for prev in previous_questions:
         prev_norm = (prev or "").strip().lower()
+        if not prev_norm:
+            continue
         if cand_norm == prev_norm:
             return True
+        if len(cand_norm) >= 24 and cand_norm in prev_norm:
+            return True
+        if len(prev_norm) >= 24 and prev_norm in cand_norm:
+            return True
+
         prev_tokens = _content_tokens(prev_norm)
         if cand_tokens and prev_tokens:
-            overlap = len(cand_tokens & prev_tokens) / max(len(cand_tokens), len(prev_tokens))
-            if overlap >= 0.82:
+            shared = len(cand_tokens & prev_tokens)
+            max_overlap = shared / max(len(cand_tokens), len(prev_tokens))
+            min_overlap = shared / min(len(cand_tokens), len(prev_tokens))
+            if max_overlap >= 0.55 or (min(len(cand_tokens), len(prev_tokens)) >= 4 and min_overlap >= 0.72):
                 return True
     return False
 
