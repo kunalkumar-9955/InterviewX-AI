@@ -9,7 +9,9 @@ import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Pause,
   Play,
   RefreshCw,
@@ -32,8 +34,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { useVoiceInterview } from "@/hooks/use-voice-interview";
 import { extractApiError } from "@/lib/api-client";
+import { unlockSharedAudioOutput } from "@/lib/interview-media";
 import { interviewService } from "@/services/interview.service";
 import type { InterviewSessionDetail } from "@/types/interview";
+
+function formatShortTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 function newSubmissionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -91,6 +101,10 @@ export default function InterviewRoomPage() {
 
   async function handleStart() {
     if (!sessionId) return;
+    // Synchronously unlock audio output and request fullscreen within the Start Interview gesture
+    unlockSharedAudioOutput();
+    void voice.enterFullscreen();
+
     setIsMutatingStatus(true);
     setTurnError(null);
     if (voice.wsConnected && (await voice.startInterviewVoice())) {
@@ -235,6 +249,7 @@ export default function InterviewRoomPage() {
     try {
       const updated = await interviewService.cancelSession(sessionId);
       setSession(updated);
+      void voice.exitFullscreen();
       toast.success("Interview cancelled.");
     } catch (err) {
       const { message } = extractApiError(err, "Unable to cancel interview.");
@@ -252,14 +267,37 @@ export default function InterviewRoomPage() {
   return (
     <ProtectedRoute>
       <AppShell>
-        <div className="mx-auto max-w-4xl space-y-6">
-          <div className="flex items-center justify-between">
+        <div className="mx-auto max-w-6xl space-y-6">
+          <div className="flex items-center justify-between gap-3">
             <Button asChild variant="ghost" size="sm" className="text-slate-300">
               <Link href="/interviews">
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back to Interviews
               </Link>
             </Button>
+
+            {session && (session.status === "active" || session.status === "paused") ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void (voice.isFullscreen ? voice.exitFullscreen() : voice.enterFullscreen())
+                }
+              >
+                {voice.isFullscreen ? (
+                  <>
+                    <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                    Exit Fullscreen
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                    Enter Fullscreen
+                  </>
+                )}
+              </Button>
+            ) : null}
           </div>
 
           {isLoading ? (
@@ -281,7 +319,7 @@ export default function InterviewRoomPage() {
             </Card>
           ) : (
             <>
-              <section className="space-y-4 rounded-xl border border-slate-800/90 bg-slate-900/60 p-6">
+              <section className="space-y-4 rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 sm:p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -293,15 +331,15 @@ export default function InterviewRoomPage() {
                       <Badge variant="outline" className="capitalize">
                         {session.current_difficulty}
                       </Badge>
+                      <Badge variant="outline">{session.duration_minutes} min</Badge>
                     </div>
                     <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
                       {session.target_role}
                     </h1>
                     <p className="text-xs text-slate-400">
-                      {session.duration_minutes} min session &bull;{" "}
                       {session.resume_filename
-                        ? `Resume: ${session.resume_filename}`
-                        : "Role-only session"}
+                        ? `Attached Resume: ${session.resume_filename}`
+                        : "Role-only interview session"}
                     </p>
                   </div>
 
@@ -356,13 +394,58 @@ export default function InterviewRoomPage() {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
                       <div
-                        className="h-full bg-sky-500 transition-all"
+                        className="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all"
                         style={{ width: `${progressPct}%` }}
                       />
                     </div>
                   </div>
                 ) : null}
               </section>
+
+              {voice.fullscreenExitedAt && session.status === "active" ? (
+                <div
+                  role="alert"
+                  className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-200">
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Fullscreen mode exited at {voice.fullscreenExitedAt}. Re-enter fullscreen for
+                      a distraction-free interview. (Note: browser fullscreen does not prevent
+                      OS-level application switching.)
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 border-amber-400/50 text-amber-100 hover:bg-amber-500/20"
+                    onClick={() => void voice.enterFullscreen()}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Re-enter Fullscreen
+                  </Button>
+                </div>
+              ) : voice.fullscreenError && session.status === "active" ? (
+                <div
+                  role="status"
+                  className="flex flex-col gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span className="text-xs text-sky-200">{voice.fullscreenError}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void voice.enterFullscreen()}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Enter Fullscreen
+                  </Button>
+                </div>
+              ) : null}
 
               {confirmEnd ? (
                 <div
@@ -423,6 +506,7 @@ export default function InterviewRoomPage() {
                     onToggleAutoListen={voice.setAutoListenAfterQuestion}
                     isMicMuted={voice.isMicMuted}
                     audioLevel={voice.audioLevel}
+                    aiAudioLevel={voice.aiAudioLevel}
                     silenceSeconds={voice.silenceSeconds}
                     isTabHidden={voice.isTabHidden}
                     liveAiTranscript={voice.liveAiTranscript}
@@ -443,24 +527,48 @@ export default function InterviewRoomPage() {
                     onFinishAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
                     onToggleCamera={() => void voice.toggleCamera()}
                   />
-                  <Card className="bg-slate-900/60">
+                  <Card className="border-slate-800/90 bg-slate-900/75">
                     <CardHeader>
                       <CardTitle>Interview Preparation Summary</CardTitle>
                       <CardDescription>
-                        Verify your microphone and speakers above, then start the interview when
-                        ready. Questions are generated dynamically from your configuration and
-                        resume.
+                        Confirm your session settings and check your microphone and speakers above.
+                        Clicking Start Interview enters fullscreen mode and plays the first AI
+                        question automatically.
                       </CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-4">
-                    <div className="flex flex-wrap gap-2">
-                      {(session.focus_topics || []).map((topic) => (
-                        <Badge key={topic} variant="secondary">
-                          {topic}
-                        </Badge>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <CardContent className="space-y-5">
+                      <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                          <p className="text-xs text-slate-400">Selected Role &amp; Type</p>
+                          <p className="mt-0.5 font-medium text-slate-100">
+                            {session.target_role} &bull;{" "}
+                            {INTERVIEW_TYPE_LABELS[session.interview_type]}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                          <p className="text-xs text-slate-400">Persona &amp; Difficulty</p>
+                          <p className="mt-0.5 font-medium capitalize text-slate-100">
+                            {PERSONA_LABELS[session.persona]} &bull; {session.initial_difficulty}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                          <p className="text-xs text-slate-400">Duration &amp; Speech Engine</p>
+                          <p className="mt-0.5 font-medium text-slate-100">
+                            {session.duration_minutes} min &bull;{" "}
+                            {voice.selectedSttMode === "local_vosk"
+                              ? "Local Offline Vosk"
+                              : "Browser SpeechRecognition"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(session.focus_topics || []).map((topic) => (
+                          <Badge key={topic} variant="secondary">
+                            {topic}
+                          </Badge>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
                       <Button
                         type="button"
                         disabled={isMutatingStatus}
@@ -513,10 +621,15 @@ export default function InterviewRoomPage() {
                             className="mt-0.5 h-4 w-4 shrink-0 text-sky-400"
                             aria-hidden="true"
                           />
-                          <div className="space-y-1">
-                            <p className="text-xs font-medium text-sky-300">
-                              Q{turn.turn_number} &bull; {turn.topic || turn.question_type}
-                            </p>
+                          <div className="flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-xs text-sky-300">
+                              <span className="font-medium">
+                                Q{turn.turn_number} &bull; {turn.topic || turn.question_type}
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                {formatShortTime(turn.created_at)}
+                              </span>
+                            </div>
                             <p className="text-sm text-slate-100">{turn.question_text}</p>
                           </div>
                         </div>
@@ -527,8 +640,13 @@ export default function InterviewRoomPage() {
                               className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"
                               aria-hidden="true"
                             />
-                            <div className="space-y-0.5">
-                              <p className="text-xs font-medium text-emerald-300">Your Answer</p>
+                            <div className="flex-1 space-y-0.5">
+                              <div className="flex items-center justify-between gap-2 text-xs text-emerald-300">
+                                <span className="font-medium">Your Answer</span>
+                                <span className="text-[11px] text-slate-500">
+                                  {formatShortTime(turn.answered_at)}
+                                </span>
+                              </div>
                               <p className="whitespace-pre-wrap text-sm text-slate-200">
                                 {turn.candidate_answer}
                               </p>
@@ -567,6 +685,7 @@ export default function InterviewRoomPage() {
                     onToggleAutoListen={voice.setAutoListenAfterQuestion}
                     isMicMuted={voice.isMicMuted}
                     audioLevel={voice.audioLevel}
+                    aiAudioLevel={voice.aiAudioLevel}
                     silenceSeconds={voice.silenceSeconds}
                     isTabHidden={voice.isTabHidden}
                     liveAiTranscript={voice.liveAiTranscript}

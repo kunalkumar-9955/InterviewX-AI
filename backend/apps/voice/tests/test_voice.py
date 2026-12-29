@@ -339,6 +339,7 @@ class TestVoiceWebSocketLifecycle:
                     event_types = [e["type"] for e in events]
                     assert "ai.thinking" in event_types
                     assert "interview.started" in event_types
+                    assert "ai.audio.preparing" in event_types
                     assert "ai.audio.started" in event_types
                     assert "ai.audio.chunk" in event_types
                     assert "ai.audio.completed" in event_types
@@ -413,6 +414,13 @@ class TestVoiceWebSocketLifecycle:
                     assert reconn["session"]["status"] == "active"
                     assert len(reconn["transcripts"]) >= 3
 
+                    await comm2.send_json_to(
+                        {
+                            "type": "fullscreen.exited",
+                            "client_timestamp": "2026-12-29T09:15:00Z",
+                            "reason": "user_pressed_esc",
+                        }
+                    )
                     await comm2.send_json_to({"type": "interview.end"})
                     end_evt = await comm2.receive_json_from(timeout=5)
                     assert end_evt["type"] == "interview.completed"
@@ -426,3 +434,6 @@ class TestVoiceWebSocketLifecycle:
         connections.close_all()
         assert AudioSession.objects.filter(interview_session=session).count() == 2
         assert VoiceEvent.objects.filter(interview_session=session).count() >= 3
+        assert VoiceEvent.objects.filter(
+            interview_session=session, event_type="fullscreen.exited"
+        ).exists()

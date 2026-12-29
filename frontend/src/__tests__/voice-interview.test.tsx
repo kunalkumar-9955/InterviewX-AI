@@ -106,7 +106,9 @@ describe("VoiceInterviewPanel", () => {
     expect(screen.getByText("Explain how Django")).toBeInTheDocument();
     expect(screen.getByText("with row locks")).toBeInTheDocument();
     expect(screen.getByText("Partial")).toBeInTheDocument();
+    expect(screen.getByText("Speaking live")).toBeInTheDocument();
     expect(screen.getByTestId("mic-audio-meter")).toHaveStyle({ width: "42%" });
+    expect(screen.getByLabelText("AI speaking audio activity")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /check mic & speakers/i }));
     expect(onCheckDevices).toHaveBeenCalledTimes(1);

@@ -25,6 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { extractApiError } from "@/lib/api-client";
+import { requestInterviewFullscreen, unlockSharedAudioOutput } from "@/lib/interview-media";
 import { cn } from "@/lib/utils";
 import { interviewService } from "@/services/interview.service";
 import { resumeService } from "@/services/resume.service";
@@ -119,6 +120,12 @@ export default function NewInterviewPage() {
     if (targetRole.trim().length < 2) {
       setErrorMessage("Please enter a target job role (at least 2 characters).");
       return;
+    }
+
+    if (startImmediately) {
+      // Unlock audio and trigger fullscreen synchronously inside the user interaction
+      unlockSharedAudioOutput();
+      void requestInterviewFullscreen();
     }
 
     setIsSubmitting(true);
@@ -435,6 +442,11 @@ export default function NewInterviewPage() {
                   </p>
                 </div>
               </div>
+
+              <p className="text-xs text-slate-400">
+                Starting the interview activates fullscreen mode and automatic AI voice playback
+                (use Save as Draft to test microphone and speaker devices first).
+              </p>
 
               <div className="flex flex-wrap items-center justify-end gap-3">
                 <Button

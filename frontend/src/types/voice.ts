@@ -4,6 +4,7 @@ export type VoiceState =
   | "connecting"
   | "ready"
   | "ai_thinking"
+  | "preparing_audio"
   | "ai_speaking"
   | "candidate_listening"
   | "candidate_reviewing"

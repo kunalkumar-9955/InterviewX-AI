@@ -61,6 +61,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             max_chunk_bytes=getattr(settings, "VOICE_MAX_AUDIO_CHUNK_BYTES", 65536)
         )
         self._ai_task: asyncio.Task | None = None
+        self._tts_task: asyncio.Task | None = None
         self._auth_timeout_task: asyncio.Task | None = asyncio.create_task(self._enforce_auth_timeout())
         await self.accept()
 
@@ -69,6 +70,8 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             self._auth_timeout_task.cancel()
         if self._ai_task and not self._ai_task.done():
             self._ai_task.cancel()
+        if self._tts_task and not self._tts_task.done():
+            self._tts_task.cancel()
         self.stt_session = None
         if self.audio_session is not None:
             try:
@@ -220,16 +223,11 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         if not cleaned:
             return
 
-        words = cleaned.split(" ")
-        # Stream progressive partial transcript cues immediately if TTS takes a moment
-        step = max(1, len(words) // 4)
-        for idx in range(step, len(words), step):
-            await self._send_event(
-                "ai.transcript.partial",
-                turn_id=turn_id,
-                segment_type=segment_type,
-                text=" ".join(words[:idx]),
-            )
+        await self._send_event(
+            "ai.audio.preparing",
+            turn_id=turn_id,
+            segment_type=segment_type,
+        )
 
         try:
             tts_result = await TTSProviderFactory.synthesize_with_fallback(
@@ -359,8 +357,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         elif msg_type == "tts.repeat":
             await self._handle_tts_repeat(payload)
         elif msg_type == "tts.stop":
-            if self._ai_task and not self._ai_task.done():
-                self._ai_task.cancel()
+            await self._cancel_tts_task()
         elif msg_type == "candidate.audio.started":
             await self._handle_candidate_audio_started(payload)
         elif msg_type == "candidate.audio.chunk":
@@ -391,6 +388,15 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             await self._handle_resume()
         elif msg_type == "interview.end":
             await self._handle_end()
+        elif msg_type in {"fullscreen.exited", "fullscreen.entered"}:
+            await self._log_voice_event(
+                msg_type,
+                turn_id=payload.get("turn_id") or self._active_turn_id,
+                metadata={
+                    "client_timestamp": str(payload.get("client_timestamp", ""))[:64],
+                    "reason": str(payload.get("reason", ""))[:120],
+                },
+            )
         else:
             await self._send_event(
                 "interview.error",
@@ -461,6 +467,33 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         self._raw_token = token
         await self._send_event("auth.refreshed")
 
+    async def _cancel_tts_task(self):
+        if self._tts_task and not self._tts_task.done():
+            self._tts_task.cancel()
+            try:
+                await self._tts_task
+            except BaseException:
+                pass
+        self._tts_task = None
+
+    async def _launch_tts_task(
+        self,
+        *,
+        session_persona: str,
+        turn_id: str | None,
+        text: str,
+        segment_type: str,
+    ):
+        await self._cancel_tts_task()
+        self._tts_task = asyncio.create_task(
+            self._stream_ai_speech(
+                session_persona=session_persona,
+                turn_id=turn_id,
+                text=text,
+                segment_type=segment_type,
+            )
+        )
+
     async def _handle_interview_start(self):
         if not await self._require_valid_auth():
             return
@@ -504,7 +537,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
                 session=session_data,
                 active_turn_id=active_turn_id,
             )
-            await self._stream_ai_speech(
+            await self._launch_tts_task(
                 session_persona=session.persona,
                 turn_id=active_turn_id,
                 text=session.current_question,
@@ -521,19 +554,11 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         text = payload.get("text") or turn.question_text or session.current_question
         if not text:
             return
-        if self._ai_task and not self._ai_task.done():
-            self._ai_task.cancel()
-            try:
-                await self._ai_task
-            except BaseException:
-                pass
-        self._ai_task = asyncio.create_task(
-            self._stream_ai_speech(
-                session_persona=session.persona,
-                turn_id=str(turn.id),
-                text=text,
-                segment_type=TranscriptSegment.SegmentType.QUESTION,
-            )
+        await self._launch_tts_task(
+            session_persona=session.persona,
+            turn_id=str(turn.id),
+            text=text,
+            segment_type=TranscriptSegment.SegmentType.QUESTION,
         )
 
     async def _handle_candidate_audio_started(self, payload: dict):
@@ -720,6 +745,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             return
 
         self.stt_session = None
+        await self._cancel_tts_task()
 
         seg_data = await self._persist_transcript(
             speaker=TranscriptSegment.Speaker.CANDIDATE,
@@ -830,7 +856,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             closing_speech = latest_turn.spoken_response or (
                 "Thank you for your answers today. Your post-interview summary is now ready."
             )
-            await self._stream_ai_speech(
+            await self._launch_tts_task(
                 session_persona=updated_session.persona,
                 turn_id=str(latest_turn.id),
                 text=closing_speech,
@@ -852,7 +878,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             session=session_data,
             active_turn_id=next_active_turn_id,
         )
-        await self._stream_ai_speech(
+        await self._launch_tts_task(
             session_persona=updated_session.persona,
             turn_id=next_active_turn_id or str(latest_turn.id),
             text=combined_speech,
@@ -864,6 +890,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             return
         if self._ai_task and not self._ai_task.done():
             self._ai_task.cancel()
+        await self._cancel_tts_task()
         self.stt_session = None
         try:
             await database_sync_to_async(pause_interview_session)(uuid.UUID(self.session_id), self.user)
@@ -907,6 +934,7 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             return
         if self._ai_task and not self._ai_task.done():
             self._ai_task.cancel()
+        await self._cancel_tts_task()
         self.stt_session = None
         try:
             ended = await database_sync_to_async(end_interview_session)(
