@@ -126,12 +126,17 @@ export default function InterviewsPage() {
               ) : (
                 <div className="space-y-4">
                   {sessions.map((session) => {
+                    const isFinished =
+                      session.status === "completed" || session.status === "cancelled";
+                    const targetHref = isFinished
+                      ? `/interviews/${session.id}/results`
+                      : `/interviews/${session.id}`;
                     const actionLabel =
                       session.status === "draft"
                         ? "Prepare & Start"
                         : session.status === "active" || session.status === "paused"
                           ? "Enter Interview Room"
-                          : "View Summary";
+                          : "View Results";
 
                     return (
                       <div
@@ -141,7 +146,7 @@ export default function InterviewsPage() {
                         <div className="min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
-                              href={`/interviews/${session.id}`}
+                              href={targetHref}
                               className="truncate text-base font-medium text-slate-100 hover:text-sky-400"
                             >
                               {session.target_role}
@@ -172,7 +177,7 @@ export default function InterviewsPage() {
                         </div>
 
                         <Button asChild size="sm" variant="secondary" className="shrink-0">
-                          <Link href={`/interviews/${session.id}`}>
+                          <Link href={targetHref}>
                             {actionLabel}
                             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                           </Link>

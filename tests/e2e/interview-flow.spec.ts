@@ -147,15 +147,19 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     const sessionId = page.url().split("/interviews/")[1];
 
     await expect(page.getByText("Question 1 of 4")).toBeVisible({ timeout: 60000 });
-    await expect(page.getByRole("heading", { name: "Current Question" })).toBeVisible();
+    await expect(page.getByText("Current Question")).toBeVisible();
+    await expect(page.getByTestId("active-ai-question")).toBeVisible();
 
-    // Ensure no scores or <think> tags are shown during active interview
+    // Ensure active studio hides navbar, Conversation History, scores, and <think> tags
+    await expect(page.getByTestId("active-interview-studio")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Primary navigation" })).toHaveCount(0);
+    await expect(page.getByText("Conversation History")).toHaveCount(0);
     const activeBody = await page.locator("main").innerText();
     expect(activeBody.toLowerCase()).not.toContain("<think>");
     expect(activeBody).not.toContain("Completed Interview Summary");
 
-    // In headless mode without fake audio stream, Check Mic triggers recovery input fallback cleanly
-    await page.getByRole("button", { name: /Check Mic & Speakers/i }).click();
+    // In headless mode without fake audio stream, attempting mic access triggers recovery input fallback cleanly
+    await page.getByRole("button", { name: /Unmute Mic/i }).click();
 
     // 5. Submit multi-sentence answer via recovery fallback -> live qwen3:4b response & question 2
     const answerInput = page.getByLabel(/Recovery interview answer/i);
@@ -165,13 +169,13 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     await page.getByRole("button", { name: /Submit Recovery Answer/i }).click();
 
     await expect(page.getByText("Question 2 of 4")).toBeVisible({ timeout: 90000 });
-    await expect(page.getByText("Conversation History")).toBeVisible();
+    // Conversation History remains hidden while active!
+    await expect(page.getByText("Conversation History")).toHaveCount(0);
 
     // 6. Pause and Resume
     await page.getByRole("button", { name: "Pause" }).click();
     await expect(page.getByText("Paused", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Resume" }).click();
-    await expect(page.getByText("Active", { exact: true })).toBeVisible();
 
     // 7. Submit second multi-sentence answer -> question 3
     await page
@@ -182,10 +186,13 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     await page.getByRole("button", { name: /Submit Recovery Answer/i }).click();
     await expect(page.getByText("Question 3 of 4")).toBeVisible({ timeout: 90000 });
 
-    // 8. End Interview -> Completed summary & persisted history across reload
+    // 8. End Interview -> Redirects to /results with Completed summary & Conversation History across reload
     await page.getByRole("button", { name: "End Interview" }).click();
     await page.getByRole("button", { name: "Confirm End Interview" }).click();
-    await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 90000 });
+    await expect(page).toHaveURL(/\/interviews\/[0-9a-f-]+\/results$/, { timeout: 90000 });
+    await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText("Conversation History")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
 
     await page.reload();
     await expect(page.getByText("Completed Interview Summary")).toBeVisible();

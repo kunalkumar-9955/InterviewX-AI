@@ -210,13 +210,16 @@ export function useVoiceInterview({
   const isSubmittingTurnRef = useRef<boolean>(false);
 
   const sessionStatusRef = useRef<string | undefined>(session?.status);
+  sessionStatusRef.current = session?.status;
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const syncedQuestionKeyRef = useRef<string>("");
   const liveAiTranscriptRef = useRef<string>("");
   const candidateFinalTextRef = useRef<string>("");
   const candidateInterimTextRef = useRef<string>("");
   const micPermissionRef = useRef<DevicePermissionState>("unknown");
+  const micLabelRef = useRef<string | null>(null);
   const wasFullscreenRef = useRef<boolean>(false);
+  const isFullscreenRef = useRef<boolean>(false);
 
   const playBlobRef = useRef<
     (blob: Blob, fullText: string, boundaries: TTSWordBoundary[], allowAutoListen: boolean) => void
@@ -264,6 +267,10 @@ export function useVoiceInterview({
   }, [micPermission]);
 
   useEffect(() => {
+    micLabelRef.current = micLabel;
+  }, [micLabel]);
+
+  useEffect(() => {
     onSessionUpdateRef.current = onSessionUpdate;
     onErrorMessageRef.current = onErrorMessage;
   }, [onErrorMessage, onSessionUpdate]);
@@ -302,7 +309,12 @@ export function useVoiceInterview({
       if (inputs.length > 0 && !inputs.some((d) => d.deviceId === selectedMicIdRef.current)) {
         const preferred = inputs.find((d) => d.deviceId !== "communications") || inputs[0];
         setSelectedMicId(preferred.deviceId);
-        if (!micLabel && preferred.label && !preferred.label.startsWith("Microphone ")) {
+        if (
+          !micLabelRef.current &&
+          preferred.label &&
+          !preferred.label.startsWith("Microphone ")
+        ) {
+          micLabelRef.current = preferred.label;
           setMicLabel(preferred.label);
         }
       }
@@ -311,7 +323,7 @@ export function useVoiceInterview({
     } catch {
       // ignore enumeration failures on restricted browsers
     }
-  }, [micLabel]);
+  }, []);
 
   useEffect(() => {
     setBrowserSpeechSupported(Boolean(getBrowserSpeechRecognitionCtor()));
@@ -319,7 +331,8 @@ export function useVoiceInterview({
 
     const initialFs = isDocumentFullscreen();
     setIsFullscreen(initialFs);
-    wasFullscreenRef.current = initialFs;
+    isFullscreenRef.current = initialFs;
+    wasFullscreenRef.current = wasFullscreenRef.current || initialFs;
 
     if (typeof navigator !== "undefined" && navigator.permissions?.query) {
       void navigator.permissions
@@ -344,8 +357,9 @@ export function useVoiceInterview({
     const onVisChange = () => setIsTabHidden(document.hidden);
     const onFullscreenChange = () => {
       const fsNow = isDocumentFullscreen();
-      const wasFs = wasFullscreenRef.current;
+      const wasFs = wasFullscreenRef.current || isFullscreenRef.current;
       wasFullscreenRef.current = fsNow;
+      isFullscreenRef.current = fsNow;
       setIsFullscreen(fsNow);
 
       if (fsNow) {
@@ -400,6 +414,7 @@ export function useVoiceInterview({
     setFullscreenError(null);
     setFullscreenExitedAt(null);
     wasFullscreenRef.current = true;
+    isFullscreenRef.current = true;
     setIsFullscreen(true);
     return true;
   }, []);
@@ -1342,7 +1357,9 @@ export function useVoiceInterview({
             }
           }
           if (msg.session) {
-            onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
+            const nextSession = msg.session as InterviewSessionDetail;
+            sessionStatusRef.current = nextSession.status;
+            onSessionUpdateRef.current(nextSession);
           }
           const activeTurnId = (msg.active_turn_id as string) || null;
           if (msg.active_turn_id !== undefined) {
@@ -1399,7 +1416,9 @@ export function useVoiceInterview({
           awaitingFinalSttRef.current = false;
           partialFrozenRef.current = false;
           if (msg.session) {
-            onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
+            const nextSession = msg.session as InterviewSessionDetail;
+            sessionStatusRef.current = nextSession.status;
+            onSessionUpdateRef.current(nextSession);
           }
           const nextTurnId = (msg.active_turn_id as string) || null;
           activeTurnIdRef.current = nextTurnId;
@@ -1415,7 +1434,9 @@ export function useVoiceInterview({
           awaitingFinalSttRef.current = false;
           partialFrozenRef.current = false;
           if (msg.session) {
-            onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
+            const nextSession = msg.session as InterviewSessionDetail;
+            sessionStatusRef.current = nextSession.status;
+            onSessionUpdateRef.current(nextSession);
           }
           const nextTurnId = (msg.active_turn_id as string) || null;
           activeTurnIdRef.current = nextTurnId;
@@ -1616,7 +1637,9 @@ export function useVoiceInterview({
           setVoiceError(errMsg);
           onErrorMessageRef.current(errMsg);
           if (msg.session) {
-            onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
+            const nextSession = msg.session as InterviewSessionDetail;
+            sessionStatusRef.current = nextSession.status;
+            onSessionUpdateRef.current(nextSession);
           }
           if (sessionStatusRef.current === "active") {
             setVoiceState(code === "stt_unavailable" ? "recognition_error" : "ready");

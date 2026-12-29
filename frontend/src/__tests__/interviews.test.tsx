@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import InterviewRoomPage from "@/app/interviews/[id]/page";
+import InterviewResultsPage from "@/app/interviews/[id]/results/page";
 import NewInterviewPage from "@/app/interviews/new/page";
 import InterviewsPage from "@/app/interviews/page";
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
@@ -166,7 +167,7 @@ describe("Interview Setup, History & Room UI", () => {
     });
   });
 
-  it("handles answer submission, error answer preservation, pause/resume, and end interview confirmation", async () => {
+  it("handles active distraction-free room, recovery error preservation, pause/resume, and end redirect to results", async () => {
     const user = userEvent.setup();
     vi.spyOn(interviewService, "getSession").mockResolvedValue(activeDetail);
 
@@ -213,7 +214,7 @@ describe("Interview Setup, History & Room UI", () => {
     const resumeSpy = vi
       .spyOn(interviewService, "resumeSession")
       .mockResolvedValue({ ...nextDetail, status: "active" });
-    const endSpy = vi.spyOn(interviewService, "endSession").mockResolvedValue({
+    const completedDetail: InterviewSessionDetail = {
       ...nextDetail,
       status: "completed",
       evaluation_summary: {
@@ -225,17 +226,21 @@ describe("Interview Setup, History & Room UI", () => {
         recommended_next_topics: ["Query plans"],
         evidence_highlights: ["Mentioned B-tree indexes"],
       },
-    });
+    };
+    const endSpy = vi.spyOn(interviewService, "endSession").mockResolvedValue(completedDetail);
 
-    renderAuthenticated(<InterviewRoomPage />);
+    const { unmount } = renderAuthenticated(<InterviewRoomPage />);
 
     expect(
       await screen.findByText("Explain how you optimize slow PostgreSQL queries in Django.")
     ).toBeInTheDocument();
+    // Distraction-free room hides global navbar & Conversation History
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByText(/conversation history/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/overall summary/i)).not.toBeInTheDocument();
 
-    // Trigger mic availability check (headless jsdom lacks MediaDevices -> enters recovery fallback cleanly)
-    await user.click(screen.getByRole("button", { name: /check mic & speakers/i }));
+    // Unmute Mic in headless jsdom lacking MediaDevices triggers recovery fallback cleanly
+    await user.click(screen.getByRole("button", { name: /unmute mic/i }));
 
     const textarea = await screen.findByLabelText(/recovery interview answer/i);
     await user.type(textarea, "I use EXPLAIN ANALYZE and add B-tree indexes.");
@@ -260,13 +265,23 @@ describe("Interview Setup, History & Room UI", () => {
     await user.click(screen.getByRole("button", { name: /^resume$/i }));
     await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith("session-1"));
 
-    // End Interview with confirmation
+    // End Interview redirects to dedicated /results route
     await user.click(screen.getByRole("button", { name: /end interview/i }));
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /confirm end interview/i }));
 
     await waitFor(() => expect(endSpy).toHaveBeenCalledWith("session-1"));
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/interviews/session-1/results")
+    );
+    unmount();
+
+    // Dedicated Results page renders global navigation, Completed Summary, and Conversation History
+    vi.spyOn(interviewService, "getSession").mockResolvedValue(completedDetail);
+    renderAuthenticated(<InterviewResultsPage />);
     expect(await screen.findByText("Completed Interview Summary")).toBeInTheDocument();
+    expect(screen.getByText("Conversation History")).toBeInTheDocument();
     expect(screen.getByText("Strong PostgreSQL indexing explanation.")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
   });
 });
