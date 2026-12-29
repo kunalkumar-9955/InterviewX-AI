@@ -153,7 +153,12 @@ AI_ALLOW_EXTERNAL_PROVIDER = _env_bool("AI_ALLOW_EXTERNAL_PROVIDER", default=Fal
 
 # Phase 4: Voice & Real-Time Speech settings
 VOICE_ENABLED = _env_bool("VOICE_ENABLED", default=True)
-VOICE_STT_PROVIDER = os.getenv("VOICE_STT_PROVIDER", "local_vosk").strip().lower()
+VOICE_STT_PROVIDER = os.getenv("VOICE_STT_PROVIDER", "local_whisper").strip().lower()
+VOICE_WHISPER_MODEL = os.getenv("VOICE_WHISPER_MODEL", "small.en").strip()
+VOICE_WHISPER_MODELS_DIR = os.getenv(
+    "VOICE_WHISPER_MODELS_DIR",
+    str(PRIVATE_STORAGE_ROOT / "models" / "whisper"),
+)
 VOICE_VOSK_MODEL_PATH = os.getenv(
     "VOICE_VOSK_MODEL_PATH",
     str(PRIVATE_STORAGE_ROOT / "models" / "vosk-model-small-en-us-0.15"),

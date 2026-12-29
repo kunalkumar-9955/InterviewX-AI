@@ -15,6 +15,9 @@ class STTResult:
     provider: str
     latency_ms: int | None = None
     confidence: float | None = None
+    committed_text: str = ""
+    partial_text: str = ""
+    delta_text: str = ""
     metadata: dict = field(default_factory=dict)
 
 
@@ -34,6 +37,7 @@ class BaseSTTProvider(ABC):
     """Abstract interface for speech-to-text providers."""
 
     provider_name: str = "base_stt"
+    is_external: bool = False
 
     @abstractmethod
     def is_available(self) -> tuple[bool, str]:

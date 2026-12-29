@@ -21,6 +21,7 @@ from apps.voice.models import AudioSession, TranscriptSegment, VoiceEvent
 from apps.voice.providers.browser_stt_adapter import BrowserSTTAdapter
 from apps.voice.providers.disabled_provider import DisabledSTTProvider, DisabledTTSProvider
 from apps.voice.providers.local_stt import LocalVoskSTTProvider
+from apps.voice.providers.local_whisper import LocalWhisperSTTProvider
 from apps.voice.providers.local_tts import EdgeTTSProvider, LocalSapiTTSProvider
 from apps.voice.routing import websocket_urlpatterns
 from apps.voice.services.base_audio_processor import AudioValidationError, PCM16AudioProcessor
@@ -135,7 +136,6 @@ class TestVoiceProvidersAndModels:
         real_vosk = LocalVoskSTTProvider()
         real_ok, _ = real_vosk.is_available()
         if real_ok:
-            # Verify offline local SAPI WAV -> LocalVoskSTTProvider pipeline when both exist
             sapi = LocalSapiTTSProvider()
             if sapi.is_available()[0]:
                 wav_res = asyncio.run(
@@ -143,6 +143,25 @@ class TestVoiceProvidersAndModels:
                 )
                 assert wav_res.audio_bytes[:4] == b"RIFF"
                 assert len(wav_res.word_boundaries) >= 5
+
+        # Local Whisper STT adapter validation + silence suppression + unavailable handling
+        missing_whisper = LocalWhisperSTTProvider(
+            model_name="small.en", models_dir="Z:/nonexistent_whisper_dir"
+        )
+        assert missing_whisper.is_available()[0] is False
+        with pytest.raises(STTProviderUnavailableError):
+            missing_whisper.create_stream_session()
+
+        stt_status = STTProviderFactory.get_status()
+        assert "local_whisper" in stt_status["providers"]
+        assert stt_status["providers"]["browser_web_speech"]["is_external"] is True
+        assert stt_status["providers"]["local_whisper"]["is_external"] is False
+
+        real_whisper = LocalWhisperSTTProvider()
+        if real_whisper.is_available()[0]:
+            silent_pcm = struct.pack("<16000h", *([0] * 16000))
+            silent_out = real_whisper.transcribe_pcm16(silent_pcm, sample_rate=16000)
+            assert silent_out.text == ""
 
     def test_tts_provider_fallback_and_disabled(self):
         disabled = DisabledTTSProvider()
@@ -393,6 +412,18 @@ class TestVoiceWebSocketLifecycle:
                     assert "ai.thinking" in ans_types
                     assert "interview.turn.updated" in ans_types
                     assert "ai.audio.completed" in ans_types
+
+                    # Auto-finalize request on silence returns empty=True without hanging when no audio spoken
+                    await comm.send_json_to(
+                        {
+                            "type": "candidate.audio.stopped",
+                            "finalize_requested": True,
+                        }
+                    )
+                    empty_final = await comm.receive_json_from(timeout=5)
+                    assert empty_final["type"] == "candidate.transcript.final"
+                    assert empty_final["empty"] is True
+                    assert empty_final["text"] == ""
 
                     await comm.send_json_to({"type": "interview.pause"})
                     paused_evt = await comm.receive_json_from(timeout=5)

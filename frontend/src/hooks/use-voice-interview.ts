@@ -7,7 +7,9 @@ import {
   exitInterviewFullscreen,
   getSharedAudioContext,
   isDocumentFullscreen,
+  mergeTranscriptWithoutOverlap,
   requestInterviewFullscreen,
+  resampleMonoFloat32ToInt16,
   unlockSharedAudioOutput,
 } from "@/lib/interview-media";
 import { getAccessToken } from "@/lib/token-store";
@@ -15,6 +17,7 @@ import { interviewService } from "@/services/interview.service";
 import { resolveVoiceWebSocketUrl, voiceService } from "@/services/voice.service";
 import type { InterviewSessionDetail } from "@/types/interview";
 import type {
+  AudioInputDeviceInfo,
   DevicePermissionState,
   STTProviderName,
   TranscriptSegmentItem,
@@ -60,30 +63,6 @@ function getBrowserSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
-function downsampleToInt16(
-  input: Float32Array,
-  inputSampleRate: number,
-  targetSampleRate: number
-): Int16Array {
-  if (inputSampleRate === targetSampleRate) {
-    const out = new Int16Array(input.length);
-    for (let i = 0; i < input.length; i += 1) {
-      const clamped = Math.max(-1, Math.min(1, input[i]));
-      out[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
-    }
-    return out;
-  }
-  const ratio = inputSampleRate / targetSampleRate;
-  const outputLength = Math.max(1, Math.floor(input.length / ratio));
-  const out = new Int16Array(outputLength);
-  for (let i = 0; i < outputLength; i += 1) {
-    const srcIdx = Math.min(input.length - 1, Math.floor(i * ratio));
-    const clamped = Math.max(-1, Math.min(1, input[srcIdx]));
-    out[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
-  }
-  return out;
-}
-
 function base64ChunksToBlob(chunks: string[], mimeType: string): Blob {
   const byteArrays = chunks.map((b64) => {
     const bin = atob(b64);
@@ -120,6 +99,10 @@ interface PendingAiAudioBuffer {
   chunks: string[];
 }
 
+const MIN_SPEECH_DURATION_MS = 450;
+const BASE_SPEECH_RMS_THRESHOLD = 0.032;
+const STT_FINALIZE_TIMEOUT_MS = 15000;
+
 export function useVoiceInterview({
   sessionId,
   session,
@@ -132,16 +115,23 @@ export function useVoiceInterview({
 
   const [micPermission, setMicPermission] = useState<DevicePermissionState>("unknown");
   const [micLabel, setMicLabel] = useState<string | null>(null);
+  const [audioInputDevices, setAudioInputDevices] = useState<AudioInputDeviceInfo[]>([]);
+  const [selectedMicId, setSelectedMicId] = useState<string>("");
+  const [isMicTesting, setIsMicTesting] = useState(false);
+  const [micInputWarning, setMicInputWarning] = useState<string | null>(null);
   const [speakerReady, setSpeakerReady] = useState<boolean>(true);
   const [browserSpeechSupported, setBrowserSpeechSupported] = useState<boolean>(false);
 
   const [voiceHealth, setVoiceHealth] = useState<VoiceHealthStatus | null>(null);
-  const [selectedSttMode, setSelectedSttMode] = useState<"local_vosk" | "browser_web_speech">(
-    "local_vosk"
-  );
+  const [selectedSttMode, setSelectedSttMode] = useState<
+    "local_whisper" | "local_vosk" | "browser_web_speech"
+  >("local_whisper");
   const [autoListenAfterQuestion, setAutoListenAfterQuestion] = useState(true);
+  const [silenceThresholdMs, setSilenceThresholdMs] = useState<number>(2000);
+  const [silenceCountdownMs, setSilenceCountdownMs] = useState<number>(0);
 
   const [isMicMuted, setIsMicMuted] = useState(true);
+  const [speechDetected, setSpeechDetected] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [aiAudioLevel, setAiAudioLevel] = useState(0);
   const [silenceSeconds, setSilenceSeconds] = useState(0);
@@ -167,13 +157,17 @@ export function useVoiceInterview({
   const wsRef = useRef<WebSocket | null>(null);
   const shouldReconnectRef = useRef(true);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoListenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSeqRef = useRef<number>(0);
   const activeTurnIdRef = useRef<string | null>(null);
+  const captureTurnIdRef = useRef<string | null>(null);
   const pendingSubmissionIdRef = useRef<string>(makeEventId("sub"));
   const voiceStateRef = useRef<VoiceState>("idle");
   const isListeningRef = useRef(false);
   const autoListenRef = useRef(true);
-  const selectedSttRef = useRef<STTProviderName>("local_vosk");
+  const selectedSttRef = useRef<STTProviderName>("local_whisper");
+  const selectedMicIdRef = useRef<string>("");
+  const silenceThresholdMsRef = useRef<number>(2000);
   const spokenTurnIdsRef = useRef<Set<string>>(new Set());
 
   const audioBufferRef = useRef<PendingAiAudioBuffer | null>(null);
@@ -194,13 +188,32 @@ export function useVoiceInterview({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
   const meterFrameRef = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const silenceStartRef = useRef<number | null>(null);
+
+  // Mic Test refs (pre-interview / between turns)
+  const micTestStreamRef = useRef<MediaStream | null>(null);
+  const micTestCtxRef = useRef<AudioContext | null>(null);
+  const micTestFrameRef = useRef<number | null>(null);
+  const isMicTestingRef = useRef(false);
+
+  // VAD & Auto-Submit refs
+  const noiseFloorRef = useRef<number>(0.014);
+  const speechAccumulatedMsRef = useRef<number>(0);
+  const hasDetectedSpeechRef = useRef<boolean>(false);
+  const lastFrameTimeRef = useRef<number>(0);
+  const lastSpeechActivityAtRef = useRef<number | null>(null);
+  const awaitingFinalSttRef = useRef<boolean>(false);
+  const sttFinalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSubmittingTurnRef = useRef<boolean>(false);
+
   const sessionStatusRef = useRef<string | undefined>(session?.status);
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const syncedQuestionKeyRef = useRef<string>("");
   const liveAiTranscriptRef = useRef<string>("");
+  const candidateFinalTextRef = useRef<string>("");
+  const candidateInterimTextRef = useRef<string>("");
   const micPermissionRef = useRef<DevicePermissionState>("unknown");
   const wasFullscreenRef = useRef<boolean>(false);
 
@@ -208,6 +221,8 @@ export function useVoiceInterview({
     (blob: Blob, fullText: string, boundaries: TTSWordBoundary[], allowAutoListen: boolean) => void
   >(() => {});
   const speakFallbackRef = useRef<(fullText: string, allowAutoListen: boolean) => void>(() => {});
+  const finishAnswerRef = useRef<(explicitText?: string) => Promise<boolean>>(async () => false);
+  const startMicCaptureRef = useRef<() => Promise<void>>(async () => {});
   const onSessionUpdateRef = useRef(onSessionUpdate);
   const onErrorMessageRef = useRef(onErrorMessage);
 
@@ -224,8 +239,24 @@ export function useVoiceInterview({
   }, [selectedSttMode]);
 
   useEffect(() => {
+    selectedMicIdRef.current = selectedMicId;
+  }, [selectedMicId]);
+
+  useEffect(() => {
+    silenceThresholdMsRef.current = silenceThresholdMs;
+  }, [silenceThresholdMs]);
+
+  useEffect(() => {
     liveAiTranscriptRef.current = liveAiTranscript;
   }, [liveAiTranscript]);
+
+  useEffect(() => {
+    candidateFinalTextRef.current = candidateFinalText;
+  }, [candidateFinalText]);
+
+  useEffect(() => {
+    candidateInterimTextRef.current = candidateInterimText;
+  }, [candidateInterimText]);
 
   useEffect(() => {
     micPermissionRef.current = micPermission;
@@ -236,24 +267,50 @@ export function useVoiceInterview({
     onErrorMessageRef.current = onErrorMessage;
   }, [onErrorMessage, onSessionUpdate]);
 
-  useEffect(() => {
-    sessionStatusRef.current = session?.status;
-    if (session?.status === "completed" || session?.status === "cancelled") {
-      setFullscreenExitedAt(null);
-      setFullscreenError(null);
-      void exitInterviewFullscreen();
+  const stopMicTest = useCallback(() => {
+    isMicTestingRef.current = false;
+    setIsMicTesting(false);
+    if (micTestFrameRef.current !== null) {
+      cancelAnimationFrame(micTestFrameRef.current);
+      micTestFrameRef.current = null;
     }
-    if (session?.turns) {
-      const pending = session.turns.find((t) => !t.spoken_response) ?? null;
-      activeTurnIdRef.current = pending?.id ?? null;
-      const nextQuestion = pending?.question_text || session.current_question || "";
-      const nextKey = `${pending?.id ?? "none"}:${nextQuestion}`;
-      if (nextQuestion && nextKey !== syncedQuestionKeyRef.current && !isPlayingAudioRef.current) {
-        syncedQuestionKeyRef.current = nextKey;
-        setLiveAiTranscript(nextQuestion);
+    if (micTestCtxRef.current) {
+      void micTestCtxRef.current.close().catch(() => {});
+      micTestCtxRef.current = null;
+    }
+    if (micTestStreamRef.current) {
+      micTestStreamRef.current.getTracks().forEach((t) => t.stop());
+      micTestStreamRef.current = null;
+    }
+    if (!isListeningRef.current) {
+      setAudioLevel(0);
+    }
+  }, []);
+
+  const refreshAudioDevices = useCallback(async () => {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs: AudioInputDeviceInfo[] = devices
+        .filter((d) => d.kind === "audioinput")
+        .map((d, idx) => ({
+          deviceId: d.deviceId,
+          label: d.label || `Microphone ${idx + 1}`,
+        }));
+      setAudioInputDevices(inputs);
+      if (inputs.length > 0 && !inputs.some((d) => d.deviceId === selectedMicIdRef.current)) {
+        const preferred = inputs.find((d) => d.deviceId !== "communications") || inputs[0];
+        setSelectedMicId(preferred.deviceId);
+        if (!micLabel && preferred.label && !preferred.label.startsWith("Microphone ")) {
+          setMicLabel(preferred.label);
+        }
       }
+      const hasAudioOut = devices.some((d) => d.kind === "audiooutput");
+      setSpeakerReady(hasAudioOut || typeof Audio !== "undefined");
+    } catch {
+      // ignore enumeration failures on restricted browsers
     }
-  }, [session]);
+  }, [micLabel]);
 
   useEffect(() => {
     setBrowserSpeechSupported(Boolean(getBrowserSpeechRecognitionCtor()));
@@ -275,6 +332,13 @@ export function useVoiceInterview({
         })
         .catch(() => {});
     }
+
+    void refreshAudioDevices();
+    const mediaDevices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    const onDeviceChange = () => {
+      void refreshAudioDevices();
+    };
+    mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
 
     const onVisChange = () => setIsTabHidden(document.hidden);
     const onFullscreenChange = () => {
@@ -318,10 +382,11 @@ export function useVoiceInterview({
     document.addEventListener("visibilitychange", onVisChange);
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => {
+      mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
       document.removeEventListener("visibilitychange", onVisChange);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
-  }, []);
+  }, [refreshAudioDevices]);
 
   const enterFullscreen = useCallback(async () => {
     const res = await requestInterviewFullscreen();
@@ -343,6 +408,10 @@ export function useVoiceInterview({
   }, []);
 
   const stopAiAudio = useCallback((notifyServer = false) => {
+    if (autoListenTimerRef.current) {
+      clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
     isPlayingAudioRef.current = false;
     if (aiAnimFrameRef.current !== null) {
       cancelAnimationFrame(aiAnimFrameRef.current);
@@ -390,62 +459,157 @@ export function useVoiceInterview({
     }
   }, []);
 
-  const stopMicCapture = useCallback(() => {
-    isListeningRef.current = false;
-    setIsMicMuted(true);
-    setAudioLevel(0);
-    setSilenceSeconds(0);
-    silenceStartRef.current = null;
+  const stopMicCapture = useCallback(
+    (opts?: { finalizeRequested?: boolean; turnId?: string | null }) => {
+      const finalizeRequested = Boolean(opts?.finalizeRequested);
+      const effectiveTurn = opts?.turnId ?? captureTurnIdRef.current ?? activeTurnIdRef.current;
 
-    if (meterFrameRef.current !== null) {
-      cancelAnimationFrame(meterFrameRef.current);
-      meterFrameRef.current = null;
-    }
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onresult = null;
-        recognitionRef.current.onerror = null;
-        recognitionRef.current.onend = null;
-        recognitionRef.current.stop();
-      } catch {
-        // ignore cleanup errors
+      isListeningRef.current = false;
+      setIsMicMuted(true);
+      setSpeechDetected(false);
+      setAudioLevel(0);
+      setSilenceSeconds(0);
+      setSilenceCountdownMs(0);
+      lastSpeechActivityAtRef.current = null;
+
+      if (meterFrameRef.current !== null) {
+        cancelAnimationFrame(meterFrameRef.current);
+        meterFrameRef.current = null;
       }
-      recognitionRef.current = null;
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.onresult = null;
+          recognitionRef.current.onerror = null;
+          recognitionRef.current.onend = null;
+          recognitionRef.current.stop();
+        } catch {
+          // ignore cleanup errors
+        }
+        recognitionRef.current = null;
+      }
+      if (processorRef.current) {
+        processorRef.current.disconnect();
+        processorRef.current.onaudioprocess = null;
+        processorRef.current = null;
+      }
+      if (analyserRef.current) {
+        analyserRef.current.disconnect();
+        analyserRef.current = null;
+      }
+      if (silentGainRef.current) {
+        silentGainRef.current.disconnect();
+        silentGainRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+      if (micStreamRef.current) {
+        micStreamRef.current.getTracks().forEach((t) => t.stop());
+        micStreamRef.current = null;
+      }
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            type: "candidate.audio.stopped",
+            turn_id: effectiveTurn,
+            finalize_requested: finalizeRequested,
+          })
+        );
+      }
+    },
+    []
+  );
+
+  // Sync session lifecycle & clean exit fullscreen/websocket on completion or cancellation
+  useEffect(() => {
+    sessionStatusRef.current = session?.status;
+    if (session?.status === "completed" || session?.status === "cancelled") {
+      shouldReconnectRef.current = false;
+      stopMicTest();
+      stopMicCapture();
+      stopAiAudio(false);
+      setFullscreenExitedAt(null);
+      setFullscreenError(null);
+      void exitInterviewFullscreen();
+      if (wsRef.current && session.status === "cancelled") {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
     }
-    if (processorRef.current) {
-      processorRef.current.disconnect();
-      processorRef.current.onaudioprocess = null;
-      processorRef.current = null;
+    if (session?.turns) {
+      const pending = session.turns.find((t) => !t.spoken_response) ?? null;
+      activeTurnIdRef.current = pending?.id ?? null;
+      const nextQuestion = pending?.question_text || session.current_question || "";
+      const nextKey = `${pending?.id ?? "none"}:${nextQuestion}`;
+      if (nextQuestion && nextKey !== syncedQuestionKeyRef.current && !isPlayingAudioRef.current) {
+        syncedQuestionKeyRef.current = nextKey;
+        setLiveAiTranscript(nextQuestion);
+      }
     }
-    if (analyserRef.current) {
-      analyserRef.current.disconnect();
-      analyserRef.current = null;
+  }, [session, stopAiAudio, stopMicCapture, stopMicTest]);
+
+  const triggerAutoEndOfSpeech = useCallback(() => {
+    if (!isListeningRef.current || awaitingFinalSttRef.current || isSubmittingTurnRef.current) {
+      return;
     }
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
+    const turnId = captureTurnIdRef.current ?? activeTurnIdRef.current;
+    awaitingFinalSttRef.current = true;
+    setVoiceState("processing_answer");
+    setSilenceCountdownMs(0);
+
+    const mode = selectedSttRef.current;
+    stopMicCapture({ finalizeRequested: true, turnId });
+
+    if (sttFinalizeTimerRef.current) {
+      clearTimeout(sttFinalizeTimerRef.current);
+      sttFinalizeTimerRef.current = null;
     }
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
+
+    if (mode === "browser_web_speech") {
+      // Allow browser SpeechRecognition final phrase to settle cleanly
+      sttFinalizeTimerRef.current = setTimeout(() => {
+        awaitingFinalSttRef.current = false;
+        const assembled = `${candidateFinalTextRef.current} ${candidateInterimTextRef.current}`.trim();
+        if (assembled.length >= 2) {
+          void finishAnswerRef.current(assembled);
+        } else {
+          setVoiceError(
+            "No speech was captured clearly. Keep speaking or retry below."
+          );
+          setVoiceState("recognition_error");
+        }
+      }, 400);
+      return;
     }
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(
-        JSON.stringify({
-          type: "candidate.audio.stopped",
-          turn_id: activeTurnIdRef.current,
-        })
-      );
-    }
-  }, []);
+
+    // Safety guard if Whisper/Vosk server finalization stalls or disconnects
+    sttFinalizeTimerRef.current = setTimeout(() => {
+      if (!awaitingFinalSttRef.current) return;
+      awaitingFinalSttRef.current = false;
+      const fallbackText =
+        `${candidateFinalTextRef.current} ${candidateInterimTextRef.current}`.trim();
+      if (fallbackText.length >= 2) {
+        void finishAnswerRef.current(fallbackText);
+      } else {
+        setVoiceError(
+          "Speech finalization timed out. Check your microphone connection or type your recovery response below."
+        );
+        setVoiceState("recognition_error");
+      }
+    }, STT_FINALIZE_TIMEOUT_MS);
+  }, [stopMicCapture]);
 
   const startMicCapture = useCallback(async () => {
-    if (isListeningRef.current) return;
+    if (isListeningRef.current || awaitingFinalSttRef.current || isSubmittingTurnRef.current) return;
     if (sessionStatusRef.current !== "active") return;
+
+    stopMicTest();
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setMicPermission("unsupported");
+      setVoiceState("recognition_error");
       setVoiceError(
-        "This browser does not support microphone capture. You can type your answer below."
+        "This browser does not support microphone capture. You can enter a recovery response below."
       );
       return;
     }
@@ -453,50 +617,160 @@ export function useVoiceInterview({
     unlockSharedAudioOutput();
     stopAiAudio(false);
     setVoiceError(null);
+    setMicInputWarning(null);
+    captureTurnIdRef.current = activeTurnIdRef.current;
+
+    const buildConstraints = (deviceId: string): MediaStreamConstraints => ({
+      audio: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(buildConstraints(selectedMicIdRef.current));
+      } catch (firstErr) {
+        const errName = (firstErr as { name?: string }).name;
+        if (errName === "OverconstrainedError" && selectedMicIdRef.current) {
+          stream = await navigator.mediaDevices.getUserMedia(buildConstraints(""));
+          setMicInputWarning("Previously selected microphone unavailable; switched to default device.");
+        } else {
+          throw firstErr;
+        }
+      }
+
       micStreamRef.current = stream;
       const track = stream.getAudioTracks()[0];
-      setMicLabel(track?.label || "Microphone ready");
+      const detectedLabel = track?.label || "Microphone ready";
+      setMicLabel(detectedLabel);
       setMicPermission("granted");
+      void refreshAudioDevices();
+
+      if (track) {
+        track.onended = () => {
+          if (isListeningRef.current) {
+            stopMicCapture();
+            setMicInputWarning("Microphone was disconnected during the interview.");
+            setVoiceError(
+              "Your microphone disconnected. Reconnect your device and click Start Speaking or enter recovery text."
+            );
+            setVoiceState("recognition_error");
+          }
+        };
+        track.onmute = () => {
+          setMicInputWarning("Microphone appears muted by the operating system or hardware.");
+        };
+        track.onunmute = () => {
+          setMicInputWarning(null);
+        };
+      }
 
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
+      let ctx: AudioContext;
+      try {
+        ctx = new AudioCtx({ sampleRate: 16000 });
+      } catch {
+        ctx = new AudioCtx();
+      }
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
+      }
       audioCtxRef.current = ctx;
+
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
       analyserRef.current = analyser;
 
+      // Initialize VAD state freshly for this listening window
+      noiseFloorRef.current = 0.014;
+      speechAccumulatedMsRef.current = 0;
+      hasDetectedSpeechRef.current = false;
+      lastFrameTimeRef.current = Date.now();
+      lastSpeechActivityAtRef.current = null;
+      let sustainedClipFrames = 0;
+
       const timeData = new Float32Array(analyser.fftSize);
       const updateMeter = () => {
         if (!isListeningRef.current || !analyserRef.current) return;
+        const now = Date.now();
+        const dtMs = Math.min(200, Math.max(8, now - lastFrameTimeRef.current));
+        lastFrameTimeRef.current = now;
+
         analyserRef.current.getFloatTimeDomainData(timeData);
         let sumSq = 0;
+        let peak = 0;
         for (let i = 0; i < timeData.length; i += 1) {
+          const abs = Math.abs(timeData[i]);
+          if (abs > peak) peak = abs;
           sumSq += timeData[i] * timeData[i];
         }
-        const rms = Math.min(1, Math.sqrt(sumSq / timeData.length) * 3.5);
-        setAudioLevel(Number(rms.toFixed(3)));
-        if (rms < 0.04) {
-          if (silenceStartRef.current === null) {
-            silenceStartRef.current = Date.now();
+        const rms = Math.sqrt(sumSq / timeData.length);
+        const normalizedLevel = Math.min(1, rms * 4.0);
+        setAudioLevel(Number(normalizedLevel.toFixed(3)));
+
+        if (peak >= 0.995) {
+          sustainedClipFrames += 1;
+          if (sustainedClipFrames === 8) {
+            setMicInputWarning("Input signal is clipping—step slightly back from your microphone.");
           }
-          setSilenceSeconds(Math.floor((Date.now() - silenceStartRef.current) / 1000));
         } else {
-          silenceStartRef.current = null;
-          setSilenceSeconds(0);
+          sustainedClipFrames = 0;
         }
+
+        const speechThreshold = Math.max(BASE_SPEECH_RMS_THRESHOLD, noiseFloorRef.current * 2.4);
+        const hasNewWords =
+          candidateFinalTextRef.current.trim().length > 0 ||
+          candidateInterimTextRef.current.trim().length > 0;
+
+        if (rms > speechThreshold) {
+          speechAccumulatedMsRef.current += dtMs;
+          lastSpeechActivityAtRef.current = now;
+          setSilenceSeconds(0);
+          setSilenceCountdownMs(0);
+          if (speechAccumulatedMsRef.current >= MIN_SPEECH_DURATION_MS || hasNewWords) {
+            hasDetectedSpeechRef.current = true;
+            setSpeechDetected(true);
+            if (voiceStateRef.current !== "speech_detected") {
+              setVoiceState("speech_detected");
+            }
+          }
+        } else {
+          // Adapt ambient noise floor gently only when below speech threshold
+          noiseFloorRef.current = Math.min(
+            0.032,
+            Math.max(0.004, noiseFloorRef.current * 0.93 + rms * 0.07)
+          );
+          if (hasNewWords && !hasDetectedSpeechRef.current) {
+            hasDetectedSpeechRef.current = true;
+            lastSpeechActivityAtRef.current = now;
+          }
+
+          if (hasDetectedSpeechRef.current && lastSpeechActivityAtRef.current !== null) {
+            const silentMs = now - lastSpeechActivityAtRef.current;
+            setSilenceSeconds(Math.floor(silentMs / 1000));
+            const thresholdMs = silenceThresholdMsRef.current;
+            if (silentMs >= 700 && silentMs < thresholdMs) {
+              setSilenceCountdownMs(thresholdMs - silentMs);
+            } else if (silentMs < 700) {
+              setSilenceCountdownMs(0);
+            }
+
+            if (silentMs >= thresholdMs) {
+              triggerAutoEndOfSpeech();
+              return;
+            }
+          }
+        }
+
         meterFrameRef.current = requestAnimationFrame(updateMeter);
       };
 
@@ -505,7 +779,7 @@ export function useVoiceInterview({
         wsRef.current.send(
           JSON.stringify({
             type: "candidate.audio.started",
-            turn_id: activeTurnIdRef.current,
+            turn_id: captureTurnIdRef.current,
             stt_provider: sttMode,
             sample_rate: 16000,
           })
@@ -516,8 +790,9 @@ export function useVoiceInterview({
         const SpeechCtor = getBrowserSpeechRecognitionCtor();
         if (!SpeechCtor) {
           setVoiceError(
-            "Browser Web Speech API unavailable. Switching to offline Vosk or typed input."
+            "Browser Web Speech API unavailable. Switching to Local Whisper offline recognition."
           );
+          setSelectedSttMode("local_whisper");
           stream.getTracks().forEach((t) => t.stop());
           void ctx.close().catch(() => {});
           return;
@@ -539,28 +814,41 @@ export function useVoiceInterview({
             }
           }
           const cleanInterim = interim.trim();
-          setCandidateInterimText(cleanInterim);
-          if (cleanInterim && wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send(
-              JSON.stringify({
-                type: "candidate.transcript.partial",
-                turn_id: activeTurnIdRef.current,
-                text: cleanInterim,
-                client_event_id: makeEventId("br-p"),
-              })
-            );
-          }
           const cleanFinal = addedFinal.trim();
+          if (cleanInterim || cleanFinal) {
+            lastSpeechActivityAtRef.current = Date.now();
+            hasDetectedSpeechRef.current = true;
+            setSpeechDetected(true);
+            setSilenceCountdownMs(0);
+            if (voiceStateRef.current !== "speech_detected") {
+              setVoiceState("speech_detected");
+            }
+          }
           if (cleanFinal) {
+            const merged = mergeTranscriptWithoutOverlap(candidateFinalTextRef.current, cleanFinal);
+            const nextCommitted = merged.combined;
             setCandidateInterimText("");
-            setCandidateFinalText((prev) => (prev ? `${prev} ${cleanFinal}` : cleanFinal));
+            setCandidateFinalText(nextCommitted);
             if (wsRef.current?.readyState === WebSocket.OPEN) {
               wsRef.current.send(
                 JSON.stringify({
                   type: "candidate.transcript.final",
-                  turn_id: activeTurnIdRef.current,
+                  turn_id: captureTurnIdRef.current,
                   text: cleanFinal,
                   client_event_id: makeEventId("br-f"),
+                })
+              );
+            }
+          } else {
+            const merged = mergeTranscriptWithoutOverlap(candidateFinalTextRef.current, cleanInterim);
+            setCandidateInterimText(merged.suffix);
+            if (merged.suffix && wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send(
+                JSON.stringify({
+                  type: "candidate.transcript.partial",
+                  turn_id: captureTurnIdRef.current,
+                  text: merged.suffix,
+                  client_event_id: makeEventId("br-p"),
                 })
               );
             }
@@ -569,8 +857,9 @@ export function useVoiceInterview({
         recognition.onerror = (evt) => {
           if (evt.error !== "no-speech" && evt.error !== "aborted") {
             setVoiceError(
-              `Speech recognition error (${evt.error}). You can edit/type below or switch to Local Vosk.`
+              `Speech recognition error (${evt.error}). Switch to Local Whisper or enter recovery response below.`
             );
+            setVoiceState("recognition_error");
           }
         };
         recognition.onend = () => {
@@ -584,67 +873,159 @@ export function useVoiceInterview({
         };
         recognition.start();
         recognitionRef.current = recognition;
-      } else if (sttMode === "local_vosk") {
-        const processor = ctx.createScriptProcessor(4096, 1, 1);
+      } else {
+        // Server-side Local Whisper or Local Vosk streaming (zero speaker loopback via GainNode(0))
+        const bufferSize = ctx.sampleRate <= 24000 ? 2048 : 4096;
+        const processor = ctx.createScriptProcessor(bufferSize, 1, 1);
+        const silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+
         source.connect(processor);
-        processor.connect(ctx.destination);
+        processor.connect(silentGain);
+        silentGain.connect(ctx.destination);
+
         processor.onaudioprocess = (ev: AudioProcessingEvent) => {
           if (!isListeningRef.current || wsRef.current?.readyState !== WebSocket.OPEN) return;
           const channel = ev.inputBuffer.getChannelData(0);
-          const pcm16 = downsampleToInt16(channel, ctx.sampleRate, 16000);
-          wsRef.current.send(pcm16.buffer);
+          const pcm16 = resampleMonoFloat32ToInt16(channel, ctx.sampleRate, 16000);
+          if (pcm16.length > 0) {
+            wsRef.current.send(pcm16.buffer);
+          }
         };
         processorRef.current = processor;
+        silentGainRef.current = silentGain;
       }
 
       isListeningRef.current = true;
       setIsMicMuted(false);
+      setSpeechDetected(false);
       setVoiceState("candidate_listening");
       meterFrameRef.current = requestAnimationFrame(updateMeter);
     } catch (err) {
       const domErr = err as { name?: string; message?: string };
       if (domErr.name === "NotAllowedError" || domErr.name === "PermissionDeniedError") {
         setMicPermission("denied");
+        setVoiceState("recognition_error");
         setVoiceError(
-          "Microphone permission was denied. Enable mic access in browser settings or type your answer."
+          "Microphone permission was denied. Enable mic access in browser settings or enter a recovery response below."
         );
       } else if (domErr.name === "NotFoundError" || domErr.name === "NotSupportedError") {
         setMicPermission("unsupported");
+        setVoiceState("recognition_error");
         setVoiceError(
-          "No microphone device detected or audio capture unsupported. Connect a mic or type your answer below."
+          "No microphone device detected or audio capture unsupported. Connect a mic or enter a recovery response below."
         );
       } else {
+        setVoiceState("recognition_error");
         setVoiceError(domErr.message || "Unable to access microphone.");
       }
       setIsMicMuted(true);
     }
-  }, [stopAiAudio]);
+  }, [refreshAudioDevices, stopAiAudio, stopMicCapture, stopMicTest, triggerAutoEndOfSpeech]);
 
-  const finishAiPlaybackCycle = useCallback(
-    (fullText: string, allowAutoListen: boolean) => {
-      isPlayingAudioRef.current = false;
-      if (aiAnimFrameRef.current !== null) {
-        cancelAnimationFrame(aiAnimFrameRef.current);
-        aiAnimFrameRef.current = null;
-      }
-      setAiAudioLevel(0);
-      setIsAiSpeaking(false);
-      setLiveAiTranscript(fullText);
+  useEffect(() => {
+    startMicCaptureRef.current = startMicCapture;
+  }, [startMicCapture]);
 
-      if (sessionStatusRef.current === "active") {
-        setVoiceState("ready");
-        if (
-          allowAutoListen &&
-          autoListenRef.current &&
-          micPermissionRef.current !== "denied" &&
-          micPermissionRef.current !== "unsupported"
-        ) {
-          void startMicCapture();
+  const toggleMicTest = useCallback(async () => {
+    if (isMicTestingRef.current) {
+      stopMicTest();
+      return;
+    }
+    if (isListeningRef.current) return;
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setMicPermission("unsupported");
+      return;
+    }
+
+    setMicInputWarning(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(selectedMicIdRef.current ? { deviceId: { exact: selectedMicIdRef.current } } : {}),
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+      micTestStreamRef.current = stream;
+      const track = stream.getAudioTracks()[0];
+      setMicLabel(track?.label || "Microphone verified");
+      setMicPermission("granted");
+      void refreshAudioDevices();
+
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      micTestCtxRef.current = ctx;
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+
+      isMicTestingRef.current = true;
+      setIsMicTesting(true);
+      const buf = new Float32Array(analyser.fftSize);
+      const tick = () => {
+        if (!isMicTestingRef.current) return;
+        analyser.getFloatTimeDomainData(buf);
+        let sumSq = 0;
+        let peak = 0;
+        for (let i = 0; i < buf.length; i += 1) {
+          const abs = Math.abs(buf[i]);
+          if (abs > peak) peak = abs;
+          sumSq += buf[i] * buf[i];
         }
+        const rms = Math.sqrt(sumSq / buf.length);
+        setAudioLevel(Number(Math.min(1, rms * 4.0).toFixed(3)));
+        if (peak >= 0.98) {
+          setMicInputWarning("Mic input is clipping; reduce gain or speak slightly further back.");
+        }
+        micTestFrameRef.current = requestAnimationFrame(tick);
+      };
+      micTestFrameRef.current = requestAnimationFrame(tick);
+    } catch {
+      setMicPermission("denied");
+      setVoiceError("Unable to test microphone. Grant microphone permission first.");
+    }
+  }, [refreshAudioDevices, stopMicTest]);
+
+  const finishAiPlaybackCycle = useCallback((fullText: string, allowAutoListen: boolean) => {
+    isPlayingAudioRef.current = false;
+    if (aiAnimFrameRef.current !== null) {
+      cancelAnimationFrame(aiAnimFrameRef.current);
+      aiAnimFrameRef.current = null;
+    }
+    setAiAudioLevel(0);
+    setIsAiSpeaking(false);
+    setLiveAiTranscript(fullText);
+
+    if (sessionStatusRef.current === "active") {
+      setVoiceState("ready");
+      if (
+        allowAutoListen &&
+        autoListenRef.current &&
+        micPermissionRef.current !== "denied" &&
+        micPermissionRef.current !== "unsupported"
+      ) {
+        // 220ms acoustic tail delay so mic never captures trailing room echo of AI speaker output
+        if (autoListenTimerRef.current) {
+          clearTimeout(autoListenTimerRef.current);
+        }
+        autoListenTimerRef.current = setTimeout(() => {
+          if (
+            !isPlayingAudioRef.current &&
+            sessionStatusRef.current === "active" &&
+            autoListenRef.current
+          ) {
+            void startMicCaptureRef.current();
+          }
+        }, 220);
       }
-    },
-    [startMicCapture]
-  );
+    }
+  }, []);
 
   const playWithHtmlAudioFallback = useCallback(
     (
@@ -661,11 +1042,7 @@ export function useVoiceInterview({
       isPlayingAudioRef.current = true;
       setIsAiSpeaking(true);
       setVoiceState("ai_speaking");
-      if (boundaries.length > 0) {
-        setLiveAiTranscript("");
-      } else {
-        setLiveAiTranscript(fullText);
-      }
+      setLiveAiTranscript(boundaries.length > 0 ? "" : fullText);
 
       const fullWords = fullText.split(/\s+/).filter(Boolean);
       const updateReveal = () => {
@@ -836,13 +1213,16 @@ export function useVoiceInterview({
     setVoiceState("checking_permissions");
     setMicPermission("checking");
     setVoiceError(null);
+    setMicInputWarning(null);
 
     try {
       const health = await voiceService.getHealth();
       setVoiceHealth(health);
-      if (!health.stt.providers?.local_vosk?.available && getBrowserSpeechRecognitionCtor()) {
-        setSelectedSttMode("browser_web_speech");
-      } else if (health.stt.provider === "browser_web_speech") {
+      if (health.stt.provider === "local_whisper" && health.stt.providers?.local_whisper?.available) {
+        setSelectedSttMode("local_whisper");
+      } else if (health.stt.providers?.local_vosk?.available) {
+        setSelectedSttMode("local_vosk");
+      } else if (getBrowserSpeechRecognitionCtor()) {
         setSelectedSttMode("browser_web_speech");
       }
     } catch {
@@ -856,32 +1236,34 @@ export function useVoiceInterview({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(selectedMicIdRef.current ? { deviceId: { exact: selectedMicIdRef.current } } : {}),
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       const track = stream.getAudioTracks()[0];
       setMicLabel(track?.label || "Microphone verified");
       stream.getTracks().forEach((t) => t.stop());
       setMicPermission("granted");
-
-      if (navigator.mediaDevices.enumerateDevices) {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const hasAudioOut = devices.some((d) => d.kind === "audiooutput");
-        setSpeakerReady(hasAudioOut || typeof Audio !== "undefined");
-      }
+      await refreshAudioDevices();
     } catch (err) {
       const domErr = err as { name?: string };
       if (domErr.name === "NotAllowedError" || domErr.name === "PermissionDeniedError") {
         setMicPermission("denied");
-        setVoiceError("Microphone access denied. Grant permission or use typed answers.");
+        setVoiceError("Microphone access denied. Grant permission or use recovery input.");
       } else if (domErr.name === "NotFoundError") {
         setMicPermission("denied");
-        setVoiceError("No microphone found. You can still type answers.");
+        setVoiceError("No microphone found. Connect a microphone or use recovery input.");
       } else {
         setMicPermission("denied");
       }
     } finally {
       setVoiceState(sessionStatusRef.current === "paused" ? "paused" : "ready");
     }
-  }, []);
+  }, [refreshAudioDevices]);
 
   // WebSocket lifecycle management
   useEffect(() => {
@@ -936,6 +1318,26 @@ export function useVoiceInterview({
         if (evtType === "interview.connected") {
           setWsConnected(true);
           setVoiceError(null);
+          if (msg.stt) {
+            const sttStatus = msg.stt as VoiceHealthStatus["stt"];
+            setVoiceHealth((prev) => ({
+              stt: sttStatus,
+              tts: (msg.tts as VoiceHealthStatus["tts"]) || prev?.tts || {
+                provider: "edge_tts",
+                fallback_provider: "local_sapi",
+                available: true,
+                message: "",
+                providers: {},
+              },
+            }));
+            if (sttStatus.provider === "local_whisper") {
+              setSelectedSttMode("local_whisper");
+            } else if (sttStatus.provider === "local_vosk") {
+              setSelectedSttMode("local_vosk");
+            } else if (sttStatus.provider === "browser_web_speech") {
+              setSelectedSttMode("browser_web_speech");
+            }
+          }
           if (msg.session) {
             onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
           }
@@ -982,12 +1384,16 @@ export function useVoiceInterview({
             }
           }
         } else if (evtType === "ai.thinking") {
+          awaitingFinalSttRef.current = false;
+          isSubmittingTurnRef.current = false;
           stopMicCapture();
           setVoiceState("ai_thinking");
           setVoiceError(null);
         } else if (evtType === "ai.audio.preparing") {
           setVoiceState("preparing_audio");
         } else if (evtType === "interview.started") {
+          isSubmittingTurnRef.current = false;
+          awaitingFinalSttRef.current = false;
           if (msg.session) {
             onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
           }
@@ -1001,6 +1407,8 @@ export function useVoiceInterview({
           pendingSubmissionIdRef.current = makeEventId("sub");
           setVoiceState("preparing_audio");
         } else if (evtType === "interview.turn.updated") {
+          isSubmittingTurnRef.current = false;
+          awaitingFinalSttRef.current = false;
           if (msg.session) {
             onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
           }
@@ -1068,22 +1476,85 @@ export function useVoiceInterview({
             );
           }
         } else if (evtType === "candidate.transcript.partial") {
-          if (typeof msg.text === "string") {
-            setCandidateInterimText(msg.text);
+          const turnId = (msg.turn_id as string) || null;
+          if (turnId && activeTurnIdRef.current && turnId !== activeTurnIdRef.current) {
+            return;
+          }
+          const committed =
+            typeof msg.committed_text === "string"
+              ? msg.committed_text
+              : candidateFinalTextRef.current;
+          const partial =
+            typeof msg.partial_text === "string"
+              ? msg.partial_text
+              : typeof msg.text === "string"
+                ? msg.text
+                : "";
+          const merged = mergeTranscriptWithoutOverlap(committed, partial);
+          if (merged.committed) {
+            setCandidateFinalText(merged.committed);
+          }
+          setCandidateInterimText(merged.suffix);
+          if (merged.suffix || merged.committed) {
+            lastSpeechActivityAtRef.current = Date.now();
+            hasDetectedSpeechRef.current = true;
+            setSpeechDetected(true);
+            setSilenceCountdownMs(0);
+            if (isListeningRef.current && voiceStateRef.current !== "speech_detected") {
+              setVoiceState("speech_detected");
+            }
           }
         } else if (evtType === "candidate.transcript.final") {
-          if (typeof msg.text === "string") {
-            setCandidateInterimText("");
-            setCandidateFinalText(msg.text);
+          const turnId = (msg.turn_id as string) || null;
+          if (turnId && activeTurnIdRef.current && turnId !== activeTurnIdRef.current) {
+            return;
           }
+          if (sttFinalizeTimerRef.current) {
+            clearTimeout(sttFinalizeTimerRef.current);
+            sttFinalizeTimerRef.current = null;
+          }
+
+          const isExplicitEmpty = Boolean(msg.empty);
+          const authoritative =
+            typeof msg.committed_text === "string" && msg.committed_text.trim()
+              ? msg.committed_text.trim()
+              : typeof msg.text === "string"
+                ? msg.text.trim()
+                : "";
+
+          if (!isExplicitEmpty && authoritative) {
+            setCandidateInterimText("");
+            setCandidateFinalText(authoritative);
+          }
+
           if (msg.segment) {
             const seg = msg.segment as TranscriptSegmentItem;
             setTranscriptHistory((prev) =>
               prev.some((item) => item.id === seg.id) ? prev : [...prev, seg]
             );
           }
+
+          if (awaitingFinalSttRef.current) {
+            awaitingFinalSttRef.current = false;
+            const textToSubmit =
+              authoritative ||
+              `${candidateFinalTextRef.current} ${candidateInterimTextRef.current}`.trim();
+            if (textToSubmit.length >= 2) {
+              void finishAnswerRef.current(textToSubmit);
+            } else if (sessionStatusRef.current === "active") {
+              // Silence/noise only — do NOT submit empty answer; resume listening cleanly
+              setVoiceError(null);
+              void startMicCaptureRef.current();
+            }
+          } else if (authoritative) {
+            lastSpeechActivityAtRef.current = Date.now();
+            hasDetectedSpeechRef.current = true;
+            setSpeechDetected(true);
+            setSilenceCountdownMs(0);
+          }
         } else if (evtType === "candidate.answer.completed") {
           setCandidateInterimText("");
+          setVoiceState("answer_submitted");
           if (msg.segment) {
             const seg = msg.segment as TranscriptSegmentItem;
             setTranscriptHistory((prev) =>
@@ -1091,6 +1562,9 @@ export function useVoiceInterview({
             );
           }
         } else if (evtType === "interview.paused") {
+          awaitingFinalSttRef.current = false;
+          isSubmittingTurnRef.current = false;
+          stopMicTest();
           stopMicCapture();
           stopAiAudio(false);
           setVoiceState("paused");
@@ -1099,13 +1573,26 @@ export function useVoiceInterview({
           setVoiceState("ready");
           if (msg.session) onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
         } else if (evtType === "interview.completed") {
+          shouldReconnectRef.current = false;
+          awaitingFinalSttRef.current = false;
+          isSubmittingTurnRef.current = false;
+          stopMicTest();
           stopMicCapture();
           stopAiAudio(false);
+          if (cameraStreamRef.current) {
+            cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+            cameraStreamRef.current = null;
+            setCameraStream(null);
+            setCameraEnabled(false);
+          }
           setVoiceState("completed");
           setFullscreenExitedAt(null);
           void exitInterviewFullscreen();
           if (msg.session) onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
+          ws.close();
         } else if (evtType === "interview.error") {
+          isSubmittingTurnRef.current = false;
+          awaitingFinalSttRef.current = false;
           const code = String(msg.code || "");
           const errMsg = String(msg.message || "Voice session encountered an issue.");
           if (code === "token_expired") {
@@ -1124,7 +1611,7 @@ export function useVoiceInterview({
             onSessionUpdateRef.current(msg.session as InterviewSessionDetail);
           }
           if (sessionStatusRef.current === "active") {
-            setVoiceState("ready");
+            setVoiceState(code === "stt_unavailable" ? "recognition_error" : "ready");
           }
         }
       };
@@ -1133,7 +1620,12 @@ export function useVoiceInterview({
         setWsConnected(false);
         wsRef.current = null;
         if (!shouldReconnectRef.current) return;
-        if (ev.code === 4401 || ev.code === 4403 || sessionStatusRef.current === "completed") {
+        if (
+          ev.code === 4401 ||
+          ev.code === 4403 ||
+          sessionStatusRef.current === "completed" ||
+          sessionStatusRef.current === "cancelled"
+        ) {
           return;
         }
         if (attempt < 5) {
@@ -1159,6 +1651,13 @@ export function useVoiceInterview({
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
       }
+      if (sttFinalizeTimerRef.current) {
+        clearTimeout(sttFinalizeTimerRef.current);
+      }
+      if (autoListenTimerRef.current) {
+        clearTimeout(autoListenTimerRef.current);
+      }
+      stopMicTest();
       stopMicCapture();
       stopAiAudio(false);
       if (cameraStreamRef.current) {
@@ -1169,13 +1668,13 @@ export function useVoiceInterview({
         wsRef.current = null;
       }
     };
-  }, [sessionId, stopAiAudio, stopMicCapture]);
+  }, [sessionId, stopAiAudio, stopMicCapture, stopMicTest]);
 
   const toggleMic = useCallback(async () => {
     unlockSharedAudioOutput();
     if (isListeningRef.current) {
       stopMicCapture();
-      if (candidateFinalText.trim()) {
+      if (candidateFinalTextRef.current.trim()) {
         setVoiceState("candidate_reviewing");
       } else if (sessionStatusRef.current === "active") {
         setVoiceState("ready");
@@ -1183,34 +1682,38 @@ export function useVoiceInterview({
     } else {
       await startMicCapture();
     }
-  }, [candidateFinalText, startMicCapture, stopMicCapture]);
+  }, [startMicCapture, stopMicCapture]);
 
   const startInterviewVoice = useCallback(async () => {
     unlockSharedAudioOutput();
+    stopMicTest();
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       setVoiceState("ai_thinking");
       wsRef.current.send(JSON.stringify({ type: "interview.start" }));
       return true;
     }
     return false;
-  }, []);
+  }, [stopMicTest]);
 
   const finishAnswer = useCallback(
     async (explicitText?: string) => {
+      if (isSubmittingTurnRef.current) return false;
       unlockSharedAudioOutput();
-      stopMicCapture();
+      if (isListeningRef.current) {
+        stopMicCapture({ finalizeRequested: false });
+      }
       const combined = (
-        explicitText ??
-        `${candidateFinalText} ${candidateInterimText}`.trim()
+        explicitText ?? `${candidateFinalTextRef.current} ${candidateInterimTextRef.current}`.trim()
       ).trim();
 
       if (combined.length < 2) {
-        const msg = "Please speak or type an answer before finishing.";
+        const msg = "Please speak or provide an answer before submitting.";
         setVoiceError(msg);
         onErrorMessage(msg);
         return false;
       }
 
+      isSubmittingTurnRef.current = true;
       setVoiceError(null);
       onErrorMessage(null);
       setVoiceState("submitting_answer");
@@ -1230,7 +1733,10 @@ export function useVoiceInterview({
       }
 
       // Reliable HTTP fallback if WebSocket is reconnecting/unavailable
-      if (!sessionId) return false;
+      if (!sessionId) {
+        isSubmittingTurnRef.current = false;
+        return false;
+      }
       try {
         const res = await interviewService.submitAnswer(
           sessionId,
@@ -1240,6 +1746,7 @@ export function useVoiceInterview({
         onSessionUpdate(res.session);
         pendingSubmissionIdRef.current = makeEventId("sub");
         setCandidateFinalText("");
+        isSubmittingTurnRef.current = false;
         if (res.session.status === "completed") {
           setVoiceState("completed");
           void exitInterviewFullscreen();
@@ -1251,19 +1758,17 @@ export function useVoiceInterview({
         const { message } = extractApiError(err, "Unable to process answer.");
         setVoiceError(message);
         onErrorMessage(message);
-        setVoiceState("candidate_reviewing");
+        isSubmittingTurnRef.current = false;
+        setVoiceState("recognition_error");
         return false;
       }
     },
-    [
-      candidateFinalText,
-      candidateInterimText,
-      onErrorMessage,
-      onSessionUpdate,
-      sessionId,
-      stopMicCapture,
-    ]
+    [onErrorMessage, onSessionUpdate, sessionId, stopMicCapture]
   );
+
+  useEffect(() => {
+    finishAnswerRef.current = finishAnswer;
+  }, [finishAnswer]);
 
   const repeatQuestion = useCallback(async () => {
     unlockSharedAudioOutput();
@@ -1313,6 +1818,9 @@ export function useVoiceInterview({
   ]);
 
   const pauseInterviewVoice = useCallback(async () => {
+    awaitingFinalSttRef.current = false;
+    isSubmittingTurnRef.current = false;
+    stopMicTest();
     stopMicCapture();
     stopAiAudio(true);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -1320,7 +1828,7 @@ export function useVoiceInterview({
       return true;
     }
     return false;
-  }, [stopAiAudio, stopMicCapture]);
+  }, [stopAiAudio, stopMicCapture, stopMicTest]);
 
   const resumeInterviewVoice = useCallback(async () => {
     unlockSharedAudioOutput();
@@ -1332,8 +1840,18 @@ export function useVoiceInterview({
   }, []);
 
   const endInterviewVoice = useCallback(async () => {
+    shouldReconnectRef.current = false;
+    awaitingFinalSttRef.current = false;
+    isSubmittingTurnRef.current = false;
+    stopMicTest();
     stopMicCapture();
     stopAiAudio(true);
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+      cameraStreamRef.current = null;
+      setCameraStream(null);
+      setCameraEnabled(false);
+    }
     setFullscreenExitedAt(null);
     void exitInterviewFullscreen();
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -1341,7 +1859,7 @@ export function useVoiceInterview({
       return true;
     }
     return false;
-  }, [stopAiAudio, stopMicCapture]);
+  }, [stopAiAudio, stopMicCapture, stopMicTest]);
 
   const retryTurnVoice = useCallback(async () => {
     unlockSharedAudioOutput();
@@ -1381,6 +1899,12 @@ export function useVoiceInterview({
     reconnectAttempt,
     micPermission,
     micLabel,
+    audioInputDevices,
+    selectedMicId,
+    setSelectedMicId,
+    isMicTesting,
+    toggleMicTest,
+    micInputWarning,
     speakerReady,
     browserSpeechSupported,
     voiceHealth,
@@ -1388,8 +1912,12 @@ export function useVoiceInterview({
     setSelectedSttMode,
     autoListenAfterQuestion,
     setAutoListenAfterQuestion,
+    silenceThresholdMs,
+    setSilenceThresholdMs,
+    silenceCountdownMs,
     isMicMuted,
     isListening: !isMicMuted,
+    speechDetected,
     audioLevel,
     aiAudioLevel,
     silenceSeconds,

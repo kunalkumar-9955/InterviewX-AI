@@ -154,29 +154,32 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     expect(activeBody.toLowerCase()).not.toContain("<think>");
     expect(activeBody).not.toContain("Completed Interview Summary");
 
-    // 5. Submit multi-sentence answer -> live qwen3:4b response & question 2
-    const answerInput = page.getByLabel("Your interview answer");
+    // In headless mode without fake audio stream, Check Mic triggers recovery input fallback cleanly
+    await page.getByRole("button", { name: /Check Mic & Speakers/i }).click();
+
+    // 5. Submit multi-sentence answer via recovery fallback -> live qwen3:4b response & question 2
+    const answerInput = page.getByLabel(/Recovery interview answer/i);
     await answerInput.fill(
       "In LedgerFlow, I used Django atomic transactions with select_for_update to prevent race conditions on balance updates. I also enforced unique idempotency keys in PostgreSQL so duplicate retries never double-charged a ledger entry."
     );
-    await page.getByRole("button", { name: "Submit Answer" }).click();
+    await page.getByRole("button", { name: /Submit Recovery Answer/i }).click();
 
     await expect(page.getByText("Question 2 of 4")).toBeVisible({ timeout: 90000 });
     await expect(page.getByText("Conversation History")).toBeVisible();
 
     // 6. Pause and Resume
     await page.getByRole("button", { name: "Pause" }).click();
-    await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+    await expect(page.getByText("Paused", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Resume" }).click();
     await expect(page.getByText("Active", { exact: true })).toBeVisible();
 
     // 7. Submit second multi-sentence answer -> question 3
     await page
-      .getByLabel("Your interview answer")
+      .getByLabel(/Recovery interview answer/i)
       .fill(
         "To reduce p95 latency by 30% at Cascade Cloud, I inspected slow query plans with EXPLAIN ANALYZE and added composite B-tree indexes aligned with our filter and sort columns."
       );
-    await page.getByRole("button", { name: "Submit Answer" }).click();
+    await page.getByRole("button", { name: /Submit Recovery Answer/i }).click();
     await expect(page.getByText("Question 3 of 4")).toBeVisible({ timeout: 90000 });
 
     // 8. End Interview -> Completed summary & persisted history across reload

@@ -52,7 +52,8 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         self.audio_session: AudioSession | None = None
         self.seq = 0
         self.stt_session = None
-        self.stt_provider_name = getattr(settings, "VOICE_STT_PROVIDER", "local_vosk")
+        self._stt_seg_seq = 0
+        self.stt_provider_name = getattr(settings, "VOICE_STT_PROVIDER", "local_whisper")
         self.tts_provider_name = getattr(settings, "VOICE_TTS_PROVIDER", "edge_tts")
         self._active_turn_id: str | None = None
         self._seen_event_ids: set[str] = set()
@@ -62,10 +63,12 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         )
         self._ai_task: asyncio.Task | None = None
         self._tts_task: asyncio.Task | None = None
+        self._closed = False
         self._auth_timeout_task: asyncio.Task | None = asyncio.create_task(self._enforce_auth_timeout())
         await self.accept()
 
     async def disconnect(self, close_code):
+        self._closed = True
         if self._auth_timeout_task and not self._auth_timeout_task.done():
             self._auth_timeout_task.cancel()
         if self._ai_task and not self._ai_task.done():
@@ -565,9 +568,10 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
         turn_id = str(payload.get("turn_id") or self._active_turn_id or "")
         if self._active_turn_id and turn_id and turn_id != self._active_turn_id:
             return  # ignore stale turn
-        requested = str(payload.get("stt_provider") or self.stt_provider_name)
-        if requested == "local_vosk":
-            provider = STTProviderFactory.get_provider("local_vosk")
+        requested = str(payload.get("stt_provider") or self.stt_provider_name).strip().lower()
+        self._stt_seg_seq = 0
+        if requested in {"local_whisper", "local_vosk"}:
+            provider = STTProviderFactory.get_provider(requested)
             ok, msg = provider.is_available()
             if not ok:
                 await self._send_event(
@@ -629,18 +633,24 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
             event_type = "candidate.transcript.final" if result.is_final else "candidate.transcript.partial"
             seg_data = None
             if result.is_final:
+                delta = result.delta_text or result.text
+                self._stt_seg_seq += 1
                 seg_data = await self._persist_transcript(
                     speaker=TranscriptSegment.Speaker.CANDIDATE,
-                    text=result.text,
+                    text=delta,
                     segment_type=TranscriptSegment.SegmentType.ANSWER,
                     is_final=True,
                     seq_no=self.seq + 1,
                     turn_id=effective_turn_id or None,
+                    client_event_id=f"stt-seg-{effective_turn_id}-{self._stt_seg_seq}"[:64],
                 )
             await self._send_event(
                 event_type,
                 turn_id=effective_turn_id or None,
                 text=result.text,
+                committed_text=result.committed_text or (result.text if result.is_final else ""),
+                partial_text=result.partial_text,
+                delta_text=result.delta_text,
                 is_final=result.is_final,
                 provider=result.provider,
                 latency_ms=result.latency_ms,
@@ -651,27 +661,64 @@ class InterviewVoiceConsumer(AsyncWebsocketConsumer):
 
     async def _handle_candidate_audio_stopped(self, payload: dict):
         turn_id = str(payload.get("turn_id") or self._active_turn_id or "")
-        if self.stt_session is not None:
-            result = await asyncio.to_thread(self.stt_session.finalize)
-            self.stt_session = None
+        finalize_requested = bool(payload.get("finalize_requested", False))
+        session_stt = self.stt_session
+        self.stt_session = None
+        if session_stt is not None:
+            try:
+                result = await asyncio.to_thread(session_stt.finalize)
+            except STTProviderUnavailableError as exc:
+                await self._send_event(
+                    "interview.error",
+                    code="stt_unavailable",
+                    message=str(exc),
+                    recoverable=True,
+                    turn_id=turn_id or None,
+                )
+                return
+
             if result and result.text:
+                final_seg_text = (
+                    result.text
+                    if result.provider == "local_whisper"
+                    else (result.delta_text or result.text)
+                )
+                self._stt_seg_seq += 1
                 seg_data = await self._persist_transcript(
                     speaker=TranscriptSegment.Speaker.CANDIDATE,
-                    text=result.text,
+                    text=final_seg_text,
                     segment_type=TranscriptSegment.SegmentType.ANSWER,
                     is_final=True,
                     seq_no=self.seq + 1,
                     turn_id=turn_id or None,
+                    client_event_id=f"stt-final-{turn_id}-{self._stt_seg_seq}"[:64],
                 )
                 await self._send_event(
                     "candidate.transcript.final",
                     turn_id=turn_id or None,
                     text=result.text,
+                    committed_text=result.committed_text or result.text,
+                    partial_text="",
+                    delta_text=final_seg_text,
                     is_final=True,
+                    empty=False,
                     provider=result.provider,
                     latency_ms=result.latency_ms,
                     segment=seg_data,
                 )
+                return
+
+        if finalize_requested:
+            await self._send_event(
+                "candidate.transcript.final",
+                turn_id=turn_id or None,
+                text="",
+                committed_text="",
+                partial_text="",
+                delta_text="",
+                is_final=True,
+                empty=True,
+            )
 
     async def _handle_client_transcript(self, payload: dict, *, is_final: bool):
         turn_id = str(payload.get("turn_id") or self._active_turn_id or "")

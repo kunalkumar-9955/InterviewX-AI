@@ -33,9 +33,13 @@ class BrowserSTTAdapter(BaseSTTProvider):
     """Adapter that validates and normalizes client SpeechRecognition partial/final events."""
 
     provider_name = "browser_web_speech"
+    is_external = True
 
     def is_available(self) -> tuple[bool, str]:
-        return True, "Browser Web Speech API adapter ready (client-dependent)."
+        return (
+            True,
+            "Browser Web Speech API adapter ready (client-dependent; sends audio to browser speech service).",
+        )
 
     def create_stream_session(self, sample_rate: int = 16000) -> BaseSTTStreamSession:
         return _BrowserSTTStreamSession()

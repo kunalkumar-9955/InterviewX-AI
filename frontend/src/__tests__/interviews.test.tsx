@@ -236,16 +236,19 @@ describe("Interview Setup, History & Room UI", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/overall summary/i)).not.toBeInTheDocument();
 
-    const textarea = screen.getByLabelText(/your interview answer/i);
+    // Trigger mic availability check (headless jsdom lacks MediaDevices -> enters recovery fallback cleanly)
+    await user.click(screen.getByRole("button", { name: /check mic & speakers/i }));
+
+    const textarea = await screen.findByLabelText(/recovery interview answer/i);
     await user.type(textarea, "I use EXPLAIN ANALYZE and add B-tree indexes.");
-    await user.click(screen.getByRole("button", { name: /submit answer/i }));
+    await user.click(screen.getByRole("button", { name: /submit recovery answer/i }));
 
     // Answer text is preserved on error
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(textarea).toHaveValue("I use EXPLAIN ANALYZE and add B-tree indexes.");
 
     // Retry submit succeeds
-    await user.click(screen.getByRole("button", { name: /submit answer/i }));
+    await user.click(screen.getByRole("button", { name: /submit recovery answer/i }));
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(2);
     });

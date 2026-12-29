@@ -4,12 +4,14 @@ import React, { useEffect, useRef } from "react";
 import {
   AlertCircle,
   Bot,
+  CheckCircle2,
   Loader2,
   Mic,
   MicOff,
   Radio,
   RotateCcw,
   Send,
+  ShieldCheck,
   Sparkles,
   Square,
   User as UserIcon,
@@ -27,7 +29,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { InterviewSessionDetail } from "@/types/interview";
-import type { DevicePermissionState, TranscriptSegmentItem, VoiceState } from "@/types/voice";
+import type {
+  AudioInputDeviceInfo,
+  DevicePermissionState,
+  TranscriptSegmentItem,
+  VoiceHealthStatus,
+  VoiceState,
+} from "@/types/voice";
 
 interface VoiceInterviewPanelProps {
   session: InterviewSessionDetail;
@@ -36,13 +44,24 @@ interface VoiceInterviewPanelProps {
   reconnectAttempt: number;
   micPermission: DevicePermissionState;
   micLabel: string | null;
+  audioInputDevices: AudioInputDeviceInfo[];
+  selectedMicId: string;
+  onSelectMicId: (deviceId: string) => void;
+  isMicTesting: boolean;
+  onToggleMicTest: () => void;
+  micInputWarning: string | null;
   speakerReady: boolean;
   browserSpeechSupported: boolean;
-  selectedSttMode: "local_vosk" | "browser_web_speech";
-  onChangeSttMode: (mode: "local_vosk" | "browser_web_speech") => void;
+  voiceHealth: VoiceHealthStatus | null;
+  selectedSttMode: "local_whisper" | "local_vosk" | "browser_web_speech";
+  onChangeSttMode: (mode: "local_whisper" | "local_vosk" | "browser_web_speech") => void;
   autoListenAfterQuestion: boolean;
   onToggleAutoListen: (enabled: boolean) => void;
+  silenceThresholdMs: number;
+  onChangeSilenceThresholdMs: (ms: number) => void;
+  silenceCountdownMs: number;
   isMicMuted: boolean;
+  speechDetected: boolean;
   audioLevel: number;
   aiAudioLevel?: number;
   silenceSeconds: number;
@@ -62,25 +81,29 @@ interface VoiceInterviewPanelProps {
   onToggleMic: () => void;
   onRepeatQuestion: () => void;
   onStopAiAudio: () => void;
-  onFinishAnswer: (explicitText?: string) => void;
+  onSubmitRecoveryAnswer: (explicitText?: string) => void;
   onToggleCamera: () => void;
 }
 
 const VOICE_STATE_LABEL: Record<VoiceState, string> = {
-  idle: "Idle",
+  idle: "Waiting for AI",
   checking_permissions: "Checking Devices",
-  connecting: "Connecting...",
-  ready: "Ready",
-  ai_thinking: "Processing",
-  preparing_audio: "Preparing",
-  ai_speaking: "Speaking",
+  connecting: "Waiting for AI",
+  ready: "Waiting for AI",
+  ai_thinking: "Waiting for AI",
+  preparing_audio: "Waiting for AI",
+  ai_speaking: "AI Speaking",
   candidate_listening: "Listening",
-  candidate_reviewing: "Reviewing",
-  submitting_answer: "Submitting",
+  speech_detected: "Speech Detected",
+  processing_answer: "Processing Answer",
+  candidate_reviewing: "Processing Answer",
+  submitting_answer: "Processing Answer",
+  answer_submitted: "Answer Submitted",
   reconnecting: "Reconnecting...",
-  paused: "Voice Paused",
+  paused: "Paused",
   completed: "Completed",
-  error: "Error",
+  recognition_error: "Recognition Error",
+  error: "Recognition Error",
 };
 
 const WAVE_FACTORS = [0.45, 0.78, 1.0, 0.85, 0.62, 0.9, 0.5];
@@ -92,13 +115,24 @@ export function VoiceInterviewPanel({
   reconnectAttempt,
   micPermission,
   micLabel,
+  audioInputDevices,
+  selectedMicId,
+  onSelectMicId,
+  isMicTesting,
+  onToggleMicTest,
+  micInputWarning,
   speakerReady,
   browserSpeechSupported,
+  voiceHealth,
   selectedSttMode,
   onChangeSttMode,
   autoListenAfterQuestion,
   onToggleAutoListen,
+  silenceThresholdMs,
+  onChangeSilenceThresholdMs,
+  silenceCountdownMs,
   isMicMuted,
+  speechDetected,
   audioLevel,
   aiAudioLevel = 0,
   silenceSeconds,
@@ -118,7 +152,7 @@ export function VoiceInterviewPanel({
   onToggleMic,
   onRepeatQuestion,
   onStopAiAudio,
-  onFinishAnswer,
+  onSubmitRecoveryAnswer,
   onToggleCamera,
 }: VoiceInterviewPanelProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -132,15 +166,24 @@ export function VoiceInterviewPanel({
   const isBusy =
     voiceState === "ai_thinking" ||
     voiceState === "submitting_answer" ||
+    voiceState === "processing_answer" ||
     voiceState === "preparing_audio";
   const isActiveSession = session.status === "active";
-  const canFinish =
-    isActiveSession &&
-    voiceState !== "ai_thinking" &&
-    voiceState !== "submitting_answer" &&
-    (candidateFinalText.trim().length >= 2 || candidateInterimText.trim().length >= 2);
   const meterPct = Math.min(100, Math.max(0, Math.round(audioLevel * 100)));
   const effectiveAiEnergy = isAiSpeaking ? Math.max(0.18, aiAudioLevel) : 0;
+  const isAudioActiveForMeter = !isMicMuted || isMicTesting;
+
+  const isRecognitionOrMicError =
+    voiceState === "recognition_error" ||
+    voiceState === "error" ||
+    micPermission === "denied" ||
+    micPermission === "unsupported" ||
+    Boolean(voiceError) ||
+    session.has_pending_answer;
+
+  const whisperAvailable = voiceHealth?.stt?.providers?.local_whisper?.available ?? true;
+  const voskAvailable = voiceHealth?.stt?.providers?.local_vosk?.available ?? true;
+  const isExternalStt = selectedSttMode === "browser_web_speech";
 
   return (
     <div className="space-y-5">
@@ -195,8 +238,21 @@ export function VoiceInterviewPanel({
               </Badge>
 
               <Badge
-                variant={isAiSpeaking || !isMicMuted ? "default" : "outline"}
-                className="gap-1.5"
+                variant={
+                  voiceState === "recognition_error" || voiceState === "error"
+                    ? "outline"
+                    : voiceState === "speech_detected" ||
+                        voiceState === "answer_submitted" ||
+                        isAiSpeaking ||
+                        !isMicMuted
+                      ? "success"
+                      : "default"
+                }
+                className={`gap-1.5 ${
+                  voiceState === "recognition_error" || voiceState === "error"
+                    ? "border-red-500/50 text-red-200"
+                    : ""
+                }`}
               >
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                 {VOICE_STATE_LABEL[voiceState]}
@@ -206,6 +262,16 @@ export function VoiceInterviewPanel({
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={onCheckDevices}>
                 Check Mic &amp; Speakers
+              </Button>
+              <Button
+                type="button"
+                variant={isMicTesting ? "destructive" : "outline"}
+                size="sm"
+                disabled={!isMicMuted && !isMicTesting}
+                onClick={onToggleMicTest}
+              >
+                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                {isMicTesting ? "Stop Mic Test" : "Test Microphone"}
               </Button>
               <Button
                 type="button"
@@ -233,6 +299,27 @@ export function VoiceInterviewPanel({
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-3 text-xs text-slate-300">
             <div className="flex flex-wrap items-center gap-4">
+              {audioInputDevices.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="mic-device-select" className="text-xs text-slate-400">
+                    Microphone:
+                  </Label>
+                  <select
+                    id="mic-device-select"
+                    value={selectedMicId}
+                    onChange={(e) => onSelectMicId(e.target.value)}
+                    disabled={!isMicMuted || isMicTesting}
+                    className="max-w-[220px] truncate rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  >
+                    {audioInputDevices.map((dev) => (
+                      <option key={dev.deviceId} value={dev.deviceId}>
+                        {dev.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
               <div className="flex items-center gap-2">
                 <Label htmlFor="stt-mode-select" className="text-xs text-slate-400">
                   Speech Recognition:
@@ -241,15 +328,39 @@ export function VoiceInterviewPanel({
                   id="stt-mode-select"
                   value={selectedSttMode}
                   onChange={(e) =>
-                    onChangeSttMode(e.target.value as "local_vosk" | "browser_web_speech")
+                    onChangeSttMode(
+                      e.target.value as "local_whisper" | "local_vosk" | "browser_web_speech"
+                    )
                   }
                   disabled={!isMicMuted}
                   className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                 >
-                  <option value="local_vosk">Local Offline Vosk (Private)</option>
-                  <option value="browser_web_speech" disabled={!browserSpeechSupported}>
-                    Browser SpeechRecognition {!browserSpeechSupported ? "(Unsupported)" : ""}
+                  <option value="local_whisper" disabled={!whisperAvailable}>
+                    Local Offline Whisper (High Accuracy, Private)
                   </option>
+                  <option value="local_vosk" disabled={!voskAvailable}>
+                    Local Offline Vosk (Fast Streaming, Private)
+                  </option>
+                  <option value="browser_web_speech" disabled={!browserSpeechSupported}>
+                    Browser SpeechRecognition {!browserSpeechSupported ? "(Unsupported)" : "(Cloud)"}
+                  </option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Label htmlFor="silence-threshold-select" className="text-xs text-slate-400">
+                  Auto-Submit Pause:
+                </Label>
+                <select
+                  id="silence-threshold-select"
+                  value={String(silenceThresholdMs)}
+                  onChange={(e) => onChangeSilenceThresholdMs(Number(e.target.value))}
+                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                >
+                  <option value="1800">1.8s (Fast)</option>
+                  <option value="2000">2.0s (Balanced)</option>
+                  <option value="2500">2.5s (Thoughtful)</option>
+                  <option value="3000">3.0s (Slow Pauses)</option>
                 </select>
               </div>
 
@@ -264,19 +375,53 @@ export function VoiceInterviewPanel({
               </label>
             </div>
 
-            {isTabHidden ? (
-              <span className="text-amber-300">Tab inactive — interview state preserved</span>
-            ) : null}
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                {isExternalStt
+                  ? "Browser Speech API sends audio to browser speech service"
+                  : "Audio processed locally; raw recordings are not saved"}
+              </span>
+              {isTabHidden ? (
+                <span className="text-amber-300">Tab inactive — interview state preserved</span>
+              ) : null}
+            </div>
           </div>
+
+          {/* Pre-interview live microphone test meter when testing outside active session */}
+          {isMicTesting && session.status === "draft" ? (
+            <div className="space-y-1.5 rounded-lg border border-emerald-500/30 bg-slate-950/70 p-3">
+              <div className="flex items-center justify-between text-[11px] text-emerald-300">
+                <span>Live Microphone Test ({micLabel || "Default Mic"})</span>
+                <span>{meterPct}% input</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-75"
+                  style={{ width: `${meterPct}%` }}
+                />
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
+
+      {micInputWarning ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+          <span>{micInputWarning}</span>
+        </div>
+      ) : null}
 
       {voiceError ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-200"
+          className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-200"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
           <span>{voiceError}</span>
         </div>
       ) : null}
@@ -349,7 +494,7 @@ export function VoiceInterviewPanel({
               {voiceState === "ai_thinking" ? (
                 <div className="flex items-center gap-2.5 rounded-xl border border-sky-500/30 bg-slate-950/80 p-5 text-sm text-sky-200">
                   <Loader2 className="h-4 w-4 animate-spin text-sky-400" aria-hidden="true" />
-                  <span>Processing your response and generating the next question...</span>
+                  <span>Waiting for AI — analyzing your response and preparing next question...</span>
                 </div>
               ) : (
                 <div
@@ -371,7 +516,7 @@ export function VoiceInterviewPanel({
                       </span>
                     ) : !isMicMuted ? (
                       <span className="text-[11px] font-medium text-emerald-300">
-                        Listening to candidate
+                        {speechDetected ? "Speech detected" : "Listening to candidate"}
                       </span>
                     ) : null}
                   </div>
@@ -411,9 +556,11 @@ export function VoiceInterviewPanel({
           {!session.has_pending_answer ? (
             <Card
               className={`lg:col-span-6 transition-colors ${
-                !isMicMuted
-                  ? "border-emerald-500/60 bg-slate-900/90 shadow-lg shadow-emerald-950/20"
-                  : "border-slate-800/90 bg-slate-900/75"
+                speechDetected
+                  ? "border-emerald-400/80 bg-slate-900/95 shadow-lg shadow-emerald-950/30"
+                  : !isMicMuted
+                    ? "border-emerald-500/50 bg-slate-900/90"
+                    : "border-slate-800/90 bg-slate-900/75"
               }`}
             >
               <CardHeader className="pb-3">
@@ -437,15 +584,37 @@ export function VoiceInterviewPanel({
                         Your Spoken Response
                       </CardTitle>
                       <CardDescription className="text-xs">
-                        {!isMicMuted
-                          ? `Listening live${silenceSeconds >= 2 ? ` • Silence ${silenceSeconds}s` : ""}`
-                          : "Click Start Speaking to answer aloud, or edit text below."}
+                        Active Mic: {micLabel || "Default Microphone"} &bull;{" "}
+                        {voiceState === "processing_answer" || voiceState === "submitting_answer"
+                          ? "Finalizing speech and submitting answer..."
+                          : voiceState === "answer_submitted"
+                            ? "Answer submitted to interviewer"
+                            : !isMicMuted
+                              ? speechDetected
+                                ? silenceCountdownMs > 0
+                                  ? `Auto-submitting in ${(silenceCountdownMs / 1000).toFixed(1)}s...`
+                                  : `Speech detected (pauses up to ${(silenceThresholdMs / 1000).toFixed(1)}s allowed)`
+                                : `Listening — speak naturally (silence ${silenceSeconds}s)`
+                              : "Auto-listens when AI finishes, or click Start Speaking."}
                       </CardDescription>
                     </div>
                   </div>
 
-                  <Badge variant={!isMicMuted ? "success" : "secondary"} className="self-start">
-                    {!isMicMuted ? "Mic Active" : "Mic Muted"}
+                  <Badge
+                    variant={
+                      voiceState === "answer_submitted" || speechDetected || !isMicMuted
+                        ? "success"
+                        : voiceState === "recognition_error" || voiceState === "error"
+                          ? "outline"
+                          : "secondary"
+                    }
+                    className={`self-start ${
+                      voiceState === "recognition_error" || voiceState === "error"
+                        ? "border-red-500/50 text-red-200"
+                        : ""
+                    }`}
+                  >
+                    {VOICE_STATE_LABEL[voiceState]}
                   </Badge>
                 </div>
               </CardHeader>
@@ -454,16 +623,20 @@ export function VoiceInterviewPanel({
                 {/* Real RMS Microphone Audio Level Meter */}
                 <div className="space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/60 p-3">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Input Audio Level</span>
-                    <span>{!isMicMuted ? `${meterPct}%` : "Muted"}</span>
+                    <span>
+                      Input Audio Level ({micLabel || "Default Microphone"})
+                    </span>
+                    <span>
+                      {isAudioActiveForMeter ? `${meterPct}%` : "Mic Paused"}
+                    </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
                     <div
                       data-testid="mic-audio-meter"
                       className={`h-full transition-all duration-75 ${
-                        !isMicMuted && meterPct > 8 ? "bg-emerald-500" : "bg-slate-600"
+                        isAudioActiveForMeter && meterPct > 8 ? "bg-emerald-500" : "bg-slate-600"
                       }`}
-                      style={{ width: `${!isMicMuted ? meterPct : 0}%` }}
+                      style={{ width: `${isAudioActiveForMeter ? meterPct : 0}%` }}
                     />
                   </div>
                 </div>
@@ -484,25 +657,49 @@ export function VoiceInterviewPanel({
                   </div>
                 ) : null}
 
-                {/* Live Partial + Final Candidate Transcript */}
-                {(candidateFinalText || candidateInterimText) && (
-                  <div
-                    aria-live="polite"
-                    className="rounded-xl border border-emerald-500/25 bg-slate-950/80 p-3.5 text-sm"
-                  >
-                    <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                      <span>Live Candidate Transcript</span>
-                      {candidateInterimText ? (
-                        <Badge variant="outline" className="text-[10px]">
-                          Partial
-                        </Badge>
-                      ) : (
-                        <Badge variant="success" className="text-[10px]">
-                          Final
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="leading-relaxed text-slate-100">
+                {/* Voice Processing & Submitted Status Cards */}
+                {voiceState === "processing_answer" || voiceState === "submitting_answer" ? (
+                  <div className="flex items-center gap-2.5 rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-xs text-sky-200">
+                    <Loader2 className="h-4 w-4 animate-spin text-sky-400" aria-hidden="true" />
+                    <span>
+                      Processing final speech transcript and sending automatically to interviewer...
+                    </span>
+                  </div>
+                ) : voiceState === "answer_submitted" ? (
+                  <div className="flex items-center gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                    <span>Answer submitted automatically. Waiting for AI response...</span>
+                  </div>
+                ) : null}
+
+                {/* Live Candidate Transcript */}
+                <div
+                  aria-live="polite"
+                  className="min-h-[120px] rounded-xl border border-emerald-500/25 bg-slate-950/80 p-4 text-sm"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                    <span>Live Candidate Transcript</span>
+                    {candidateInterimText ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        Partial
+                      </Badge>
+                    ) : candidateFinalText ? (
+                      <Badge variant="success" className="text-[10px]">
+                        Final
+                      </Badge>
+                    ) : (
+                      <span className="font-normal normal-case text-slate-400">
+                        {!isMicMuted
+                          ? "Speak naturally — auto-submits when finished"
+                          : "Waiting to listen"}
+                      </span>
+                    )}
+                  </div>
+                  {candidateFinalText || candidateInterimText ? (
+                    <p
+                      data-testid="live-candidate-transcript"
+                      className="leading-relaxed text-slate-100"
+                    >
                       {candidateFinalText}
                       {candidateInterimText ? (
                         <span className="italic text-slate-400">
@@ -511,43 +708,51 @@ export function VoiceInterviewPanel({
                         </span>
                       ) : null}
                     </p>
-                  </div>
-                )}
-
-                {/* Editable Final Transcript Review */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="candidate-review-input" className="text-xs text-slate-400">
-                    Review Final Transcript (or type answer directly)
-                  </Label>
-                  <Textarea
-                    id="candidate-review-input"
-                    aria-label="Your interview answer"
-                    rows={4}
-                    disabled={
-                      !isActiveSession ||
-                      voiceState === "ai_thinking" ||
-                      voiceState === "submitting_answer"
-                    }
-                    value={candidateFinalText}
-                    onChange={(e) => onChangeCandidateFinalText(e.target.value)}
-                    placeholder={
-                      session.status === "paused"
+                  ) : (
+                    <p className="text-slate-500">
+                      {session.status === "paused"
                         ? "Interview is paused. Click Resume above to continue."
-                        : "Speak into your microphone or type your response here, then click Finish Answer."
-                    }
-                  />
+                        : "Your recognized speech will appear progressively here."}
+                    </p>
+                  )}
                 </div>
+
+                {/* Error Recovery Controls ONLY when microphone unavailable or STT error occurs */}
+                {isRecognitionOrMicError ? (
+                  <div className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5">
+                    <Label htmlFor="candidate-recovery-input" className="text-xs text-amber-200">
+                      Speech Recognition Recovery Input (type or edit response only due to error/mic
+                      unavailability)
+                    </Label>
+                    <Textarea
+                      id="candidate-recovery-input"
+                      aria-label="Recovery interview answer"
+                      rows={3}
+                      disabled={!isActiveSession || isBusy}
+                      value={candidateFinalText}
+                      onChange={(e) => onChangeCandidateFinalText(e.target.value)}
+                      placeholder="Enter or edit your answer to recover from microphone/recognition issue..."
+                    />
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!isActiveSession || isBusy || candidateFinalText.trim().length < 2}
+                        onClick={() => onSubmitRecoveryAnswer(candidateFinalText)}
+                      >
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                        Submit Recovery Answer
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <Button
                     type="button"
                     variant={isMicMuted ? "default" : "destructive"}
                     size="sm"
-                    disabled={
-                      !isActiveSession ||
-                      voiceState === "ai_thinking" ||
-                      voiceState === "submitting_answer"
-                    }
+                    disabled={!isActiveSession || isBusy}
                     onClick={onToggleMic}
                   >
                     {isMicMuted ? (
@@ -562,43 +767,9 @@ export function VoiceInterviewPanel({
                       </>
                     )}
                   </Button>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={!canFinish}
-                      onClick={() => onFinishAnswer()}
-                    >
-                      {voiceState === "submitting_answer" ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          Submitting...
-                        </>
-                      ) : (
-                        <>
-                          <Send className="h-4 w-4" aria-hidden="true" />
-                          Finish Answer
-                        </>
-                      )}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={
-                        !isActiveSession ||
-                        voiceState === "ai_thinking" ||
-                        voiceState === "submitting_answer" ||
-                        candidateFinalText.trim().length < 2
-                      }
-                      onClick={() => onFinishAnswer(candidateFinalText)}
-                    >
-                      <Send className="h-4 w-4" aria-hidden="true" />
-                      Submit Answer
-                    </Button>
-                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    Answers finalize &amp; submit automatically after {(silenceThresholdMs / 1000).toFixed(1)}s silence
+                  </span>
                 </div>
               </CardContent>
             </Card>

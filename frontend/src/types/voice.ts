@@ -7,16 +7,25 @@ export type VoiceState =
   | "preparing_audio"
   | "ai_speaking"
   | "candidate_listening"
+  | "speech_detected"
+  | "processing_answer"
   | "candidate_reviewing"
   | "submitting_answer"
+  | "answer_submitted"
   | "reconnecting"
   | "paused"
   | "completed"
+  | "recognition_error"
   | "error";
 
-export type STTProviderName = "local_vosk" | "browser_web_speech" | "disabled";
+export type STTProviderName = "local_whisper" | "local_vosk" | "browser_web_speech" | "disabled";
 export type TTSProviderName = "edge_tts" | "local_sapi" | "disabled";
 export type DevicePermissionState = "unknown" | "checking" | "granted" | "denied" | "unsupported";
+
+export interface AudioInputDeviceInfo {
+  deviceId: string;
+  label: string;
+}
 
 export interface TTSWordBoundary {
   text: string;
@@ -42,14 +51,20 @@ export interface VoiceHealthStatus {
     provider: STTProviderName;
     available: boolean;
     message: string;
-    providers: Record<string, { available: boolean; message: string }>;
+    providers: Record<
+      string,
+      { available: boolean; message: string; is_external?: boolean }
+    >;
   };
   tts: {
     provider: TTSProviderName;
     fallback_provider: TTSProviderName;
     available: boolean;
     message: string;
-    providers: Record<string, { available: boolean; message: string; is_external: boolean }>;
+    providers: Record<
+      string,
+      { available: boolean; message: string; is_external: boolean }
+    >;
   };
 }
 

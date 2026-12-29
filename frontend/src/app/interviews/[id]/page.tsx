@@ -11,7 +11,6 @@ import {
   Loader2,
   Maximize2,
   MessageSquare,
-  Minimize2,
   Pause,
   Play,
   RefreshCw,
@@ -234,6 +233,7 @@ export default function InterviewRoomPage() {
     try {
       const updated = await interviewService.endSession(sessionId);
       setSession(updated);
+      void voice.exitFullscreen();
       toast.success("Interview completed.");
     } catch (err) {
       const { message } = extractApiError(err, "Unable to end interview.");
@@ -276,26 +276,17 @@ export default function InterviewRoomPage() {
               </Link>
             </Button>
 
-            {session && (session.status === "active" || session.status === "paused") ? (
+            {session &&
+            (session.status === "active" || session.status === "paused") &&
+            !voice.isFullscreen ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  void (voice.isFullscreen ? voice.exitFullscreen() : voice.enterFullscreen())
-                }
+                onClick={() => void voice.enterFullscreen()}
               >
-                {voice.isFullscreen ? (
-                  <>
-                    <Minimize2 className="h-4 w-4" aria-hidden="true" />
-                    Exit Fullscreen
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                    Enter Fullscreen
-                  </>
-                )}
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                Enter Fullscreen
               </Button>
             ) : null}
           </div>
@@ -498,13 +489,24 @@ export default function InterviewRoomPage() {
                     reconnectAttempt={voice.reconnectAttempt}
                     micPermission={voice.micPermission}
                     micLabel={voice.micLabel}
+                    audioInputDevices={voice.audioInputDevices}
+                    selectedMicId={voice.selectedMicId}
+                    onSelectMicId={voice.setSelectedMicId}
+                    isMicTesting={voice.isMicTesting}
+                    onToggleMicTest={() => void voice.toggleMicTest()}
+                    micInputWarning={voice.micInputWarning}
                     speakerReady={voice.speakerReady}
                     browserSpeechSupported={voice.browserSpeechSupported}
+                    voiceHealth={voice.voiceHealth}
                     selectedSttMode={voice.selectedSttMode}
                     onChangeSttMode={voice.setSelectedSttMode}
                     autoListenAfterQuestion={voice.autoListenAfterQuestion}
                     onToggleAutoListen={voice.setAutoListenAfterQuestion}
+                    silenceThresholdMs={voice.silenceThresholdMs}
+                    onChangeSilenceThresholdMs={voice.setSilenceThresholdMs}
+                    silenceCountdownMs={voice.silenceCountdownMs}
                     isMicMuted={voice.isMicMuted}
+                    speechDetected={voice.speechDetected}
                     audioLevel={voice.audioLevel}
                     aiAudioLevel={voice.aiAudioLevel}
                     silenceSeconds={voice.silenceSeconds}
@@ -524,7 +526,7 @@ export default function InterviewRoomPage() {
                     onToggleMic={() => void voice.toggleMic()}
                     onRepeatQuestion={() => void voice.repeatQuestion()}
                     onStopAiAudio={voice.stopAiAudio}
-                    onFinishAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
+                    onSubmitRecoveryAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
                     onToggleCamera={() => void voice.toggleCamera()}
                   />
                   <Card className="border-slate-800/90 bg-slate-900/75">
@@ -677,13 +679,24 @@ export default function InterviewRoomPage() {
                     reconnectAttempt={voice.reconnectAttempt}
                     micPermission={voice.micPermission}
                     micLabel={voice.micLabel}
+                    audioInputDevices={voice.audioInputDevices}
+                    selectedMicId={voice.selectedMicId}
+                    onSelectMicId={voice.setSelectedMicId}
+                    isMicTesting={voice.isMicTesting}
+                    onToggleMicTest={() => void voice.toggleMicTest()}
+                    micInputWarning={voice.micInputWarning}
                     speakerReady={voice.speakerReady}
                     browserSpeechSupported={voice.browserSpeechSupported}
+                    voiceHealth={voice.voiceHealth}
                     selectedSttMode={voice.selectedSttMode}
                     onChangeSttMode={voice.setSelectedSttMode}
                     autoListenAfterQuestion={voice.autoListenAfterQuestion}
                     onToggleAutoListen={voice.setAutoListenAfterQuestion}
+                    silenceThresholdMs={voice.silenceThresholdMs}
+                    onChangeSilenceThresholdMs={voice.setSilenceThresholdMs}
+                    silenceCountdownMs={voice.silenceCountdownMs}
                     isMicMuted={voice.isMicMuted}
+                    speechDetected={voice.speechDetected}
                     audioLevel={voice.audioLevel}
                     aiAudioLevel={voice.aiAudioLevel}
                     silenceSeconds={voice.silenceSeconds}
@@ -703,7 +716,7 @@ export default function InterviewRoomPage() {
                     onToggleMic={() => void voice.toggleMic()}
                     onRepeatQuestion={() => void voice.repeatQuestion()}
                     onStopAiAudio={voice.stopAiAudio}
-                    onFinishAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
+                    onSubmitRecoveryAnswer={(txt) => void handleVoiceOrHttpAnswer(txt)}
                     onToggleCamera={() => void voice.toggleCamera()}
                   />
 

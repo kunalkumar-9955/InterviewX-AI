@@ -56,7 +56,7 @@ class _VoskSTTStreamSession(BaseSTTStreamSession):
             payload = json.loads(self.recognizer.Result() or "{}")
             text = normalize_transcript_text(payload.get("text", ""))
             self._last_partial = ""
-            if text:
+            if text and (not self._final_segments or self._final_segments[-1].lower() != text.lower()):
                 self._final_segments.append(text)
             full_final = " ".join(self._final_segments).strip()
             if not full_final:
@@ -66,6 +66,9 @@ class _VoskSTTStreamSession(BaseSTTStreamSession):
                 is_final=True,
                 provider=self.provider_name,
                 latency_ms=max(0, round((time.perf_counter() - t0) * 1000)),
+                committed_text=full_final,
+                partial_text="",
+                delta_text=text,
             )
 
         payload = json.loads(self.recognizer.PartialResult() or "{}")
@@ -80,6 +83,9 @@ class _VoskSTTStreamSession(BaseSTTStreamSession):
             is_final=False,
             provider=self.provider_name,
             latency_ms=max(0, round((time.perf_counter() - t0) * 1000)),
+            committed_text=prefix,
+            partial_text=partial,
+            delta_text="",
         )
 
     def finalize(self) -> STTResult | None:
@@ -87,7 +93,7 @@ class _VoskSTTStreamSession(BaseSTTStreamSession):
         payload = json.loads(self.recognizer.FinalResult() or "{}")
         tail = normalize_transcript_text(payload.get("text", ""))
         self._last_partial = ""
-        if tail:
+        if tail and (not self._final_segments or self._final_segments[-1].lower() != tail.lower()):
             self._final_segments.append(tail)
         full_final = " ".join(self._final_segments).strip()
         if not full_final:
@@ -97,6 +103,9 @@ class _VoskSTTStreamSession(BaseSTTStreamSession):
             is_final=True,
             provider=self.provider_name,
             latency_ms=max(0, round((time.perf_counter() - t0) * 1000)),
+            committed_text=full_final,
+            partial_text="",
+            delta_text=tail,
         )
 
 
