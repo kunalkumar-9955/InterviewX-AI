@@ -457,6 +457,10 @@ class TestPhase8TelemetryAnalyticsHealthAndBackups:
         sadmin = users_bundle["super_admin"]
 
         # Record real provider token counts through OllamaAIProvider instrumentation
+        mock_tags_resp = MagicMock()
+        mock_tags_resp.raise_for_status.return_value = None
+        mock_tags_resp.json.return_value = {"models": [{"name": "qwen3:4b"}]}
+
         mock_resp = MagicMock()
         mock_resp.raise_for_status.return_value = None
         mock_resp.json.return_value = {
@@ -469,7 +473,10 @@ class TestPhase8TelemetryAnalyticsHealthAndBackups:
             "required": ["summary"],
             "properties": {"summary": {"type": "string"}},
         }
-        with patch("httpx.Client.post", return_value=mock_resp):
+        with (
+            patch("httpx.Client.get", return_value=mock_tags_resp),
+            patch("httpx.Client.post", return_value=mock_resp),
+        ):
             prov = OllamaAIProvider(model_name="qwen3:4b")
             parsed = prov.chat_json("sys", "user", schema)
         assert parsed["summary"] == "Clean backend project"
