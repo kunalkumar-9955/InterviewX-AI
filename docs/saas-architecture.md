@@ -1,0 +1,9 @@
+# InterviewX AI — Phase 8 SaaS, Admin & Observability Architecture
+
+## Backend App `apps/saas`
+- **Plans & Entitlements**: `SubscriptionPlan`, `Subscription`, `SubscriptionUsage`, `UsageTransaction` enforce atomic monthly usage quotas using `transaction.atomic()` + `select_for_update()` reservation before resource execution (`reserve_feature_usage` -> `commit_feature_usage` / `release_feature_usage`) with idempotency keys.
+- **Payments & Webhooks**: Provider-independent adapter (`DisabledPaymentProvider` default when keys absent; `SandboxWebhookPaymentProvider`, `StripeAdapter`, `RazorpayAdapter`) persisting `PaymentTransaction` and idempotent `BillingEvent` rows. Disabled gateways refuse paid upgrades cleanly with HTTP `503`.
+- **AI Telemetry (`AIUsageLog`)**: Hooks cleanly into `OllamaAIProvider.chat_json` with thread-local attribution (`ai_usage_context`) tracking actual provider token counts (`prompt_eval_count`, `eval_count`) or marking `estimated`/`unavailable` honestly, `$0.00` local API cost vs compute cost estimates, latency, and working-set memory without blocking interviews.
+- **Observability (`CorrelationIdAndObservabilityMiddleware`)**: Attaches `X-Correlation-ID` to every response, enforces runtime `maintenance_mode` cleanly (allowing authenticated admins to recover), and captures sanitized 5xx errors in `PlatformErrorLog` (and Sentry when `SENTRY_DSN` is set).
+- **Analytics (`analytics_service.py`)**: PostgreSQL aggregation queries grouped by day, type, round, and strictly separated by `rubric_version` so incompatible rubrics are never merged.
+- **Audit Trail & Notifications**: `PlatformAuditLog` tracks all sensitive admin operations (`user.suspended`, `rbac.role_updated`, `settings.updated`, `billing.plan_*`, `database.backup_*`). `Notification` powers in-app alerts alongside an honest disabled-until-configured SMTP email adapter.

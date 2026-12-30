@@ -26,6 +26,8 @@ from apps.resumes.services.ai_provider import (
     AIResponseValidationError,
     BaseAIProvider,
 )
+from apps.saas.services.ai_usage_tracker import ai_usage_context
+from apps.saas.services.notification_service import create_user_notification
 
 
 class DuplicateSubmissionError(Exception):
@@ -116,9 +118,14 @@ def start_interview_session(
     ).get(id=session_id, user=user)
 
     try:
-        opening, provider_name, model_name, latency_ms = generate_opening_question(
-            session_with_resume, provider=provider
-        )
+        with ai_usage_context(
+            user=user,
+            request_type="interview_opening",
+            interview_session_id=session_id,
+        ):
+            opening, provider_name, model_name, latency_ms = generate_opening_question(
+                session_with_resume, provider=provider
+            )
     except (AIProviderUnavailableError, AIResponseValidationError) as exc:
         with transaction.atomic():
             s_err = InterviewSession.objects.select_for_update().get(id=session_id, user=user)
@@ -265,12 +272,17 @@ def _complete_turn_with_ai(
     turn_snapshot = InterviewTurn.objects.get(id=turn_id, session=session_snapshot)
 
     try:
-        ai_result, provider_name, model_name, latency_ms = generate_turn_response(
-            session=session_snapshot,
-            current_question=turn_snapshot.question_text,
-            candidate_answer=turn_snapshot.candidate_answer,
-            provider=provider,
-        )
+        with ai_usage_context(
+            user=user,
+            request_type="interview_turn",
+            interview_session_id=session_id,
+        ):
+            ai_result, provider_name, model_name, latency_ms = generate_turn_response(
+                session=session_snapshot,
+                current_question=turn_snapshot.question_text,
+                candidate_answer=turn_snapshot.candidate_answer,
+                provider=provider,
+            )
     except (AIProviderUnavailableError, AIResponseValidationError) as exc:
         with transaction.atomic():
             s_err = InterviewSession.objects.select_for_update().get(id=session_id, user=user)
@@ -400,6 +412,16 @@ def end_interview_session(
         )
         schedule_session_evaluation_on_commit(session.id, user.id)
     session.refresh_from_db()
+    try:
+        create_user_notification(
+            user=user,
+            category="interview",
+            title="Interview completed",
+            message=f"Your {session.target_role} interview session has completed and evaluation has been queued.",
+            action_url=f"/interviews/{session.id}/results",
+        )
+    except Exception:
+        pass
     return session
 
 

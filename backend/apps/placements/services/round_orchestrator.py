@@ -25,6 +25,7 @@ from apps.placements.services.qualification_engine import (
 )
 from apps.placements.services.question_generation_service import select_questions_for_round
 from apps.placements.services.schedule_service import is_round_result_announced
+from apps.saas.services.notification_service import create_user_notification
 
 
 class RoundOrchestrationError(Exception):
@@ -95,6 +96,17 @@ def _advance_or_finalize_drive(
             drive.save(update_fields=["status", "ended_at", "final_outcome", "updated_at"])
 
     build_or_update_final_report(drive)
+    if drive.status in {PlacementDrive.Status.COMPLETED, PlacementDrive.Status.REJECTED}:
+        try:
+            create_user_notification(
+                user=drive.user,
+                category="placement",
+                title=f"{drive.company.name} placement result available",
+                message=f"Your {drive.company.name} ({drive.role.title}) drive finished with status: {drive.final_outcome}.",
+                action_url=f"/placements/drives/{drive.id}/report",
+            )
+        except Exception:
+            pass
 
 
 def _create_linked_interview_session(

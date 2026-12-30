@@ -24,6 +24,12 @@ from apps.evaluations.services.evaluation_orchestrator import (
 from apps.evaluations.services.report_builder import build_historical_performance_summary
 from apps.interviews.models import InterviewSession
 from apps.interviews.throttling import InterviewAIThrottle
+from apps.saas.services.usage_service import (
+    UsageQuotaExceededError,
+    commit_feature_usage,
+    release_feature_usage,
+    reserve_feature_usage,
+)
 
 
 def _get_owned_session(request: Request, session_id) -> InterviewSession:
@@ -77,6 +83,28 @@ class SessionEvaluationView(APIView):
         serializer.is_valid(raise_exception=True)
         weights = serializer.validated_data.get("weights")
 
+        existing_eval = InterviewEvaluation.objects.filter(
+            interview_session=session, user=request.user
+        ).first()
+        should_reserve = (
+            existing_eval is None
+            or existing_eval.status != InterviewEvaluation.Status.COMPLETED
+        )
+        usage_tx = None
+        if should_reserve:
+            try:
+                usage_tx = reserve_feature_usage(
+                    user=request.user,
+                    feature_type="evaluations",
+                    idempotency_key=request.headers.get("X-Idempotency-Key", "") or f"eval:{session.id}:{existing_eval.attempt_count if existing_eval else 0}",
+                )
+            except UsageQuotaExceededError as exc:
+                return error_response(
+                    message=str(exc),
+                    errors={"quota": [str(exc)], "code": ["quota_exceeded"]},
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                )
+
         try:
             evaluation, already_done = request_evaluation(
                 session.id,
@@ -85,11 +113,20 @@ class SessionEvaluationView(APIView):
                 run_async=True,
             )
         except EvaluationStateError as exc:
+            release_feature_usage(usage_tx, reason="evaluation_state_error")
             return error_response(
                 message=str(exc),
                 errors={"session": [str(exc)]},
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+        except Exception:
+            release_feature_usage(usage_tx, reason="evaluation_request_error")
+            raise
+
+        if already_done:
+            release_feature_usage(usage_tx, reason="already_completed")
+        else:
+            commit_feature_usage(usage_tx, reference_id=str(evaluation.id))
 
         evaluation = (
             InterviewEvaluation.objects.select_related("interview_session", "improvement_plan")

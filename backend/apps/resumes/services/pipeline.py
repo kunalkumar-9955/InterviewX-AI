@@ -14,6 +14,7 @@ from apps.resumes.services.ai_provider import (
 )
 from apps.resumes.services.structured_extractor import extract_structured_profile
 from apps.resumes.services.text_extractor import ResumeExtractionError, extract_resume_text
+from apps.saas.services.ai_usage_tracker import ai_usage_context
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,12 @@ def run_ai_analysis_for_resume(
     sanitized_payload = build_sanitized_ai_payload(resume.raw_extracted_text, profile_data)
 
     try:
-        result = ai_provider.analyze_resume(sanitized_payload)
+        with ai_usage_context(
+            user=resume.user,
+            request_type="resume_analysis",
+            resume_id=resume.id,
+        ):
+            result = ai_provider.analyze_resume(sanitized_payload)
         analysis.status = ResumeAnalysis.AnalysisStatus.COMPLETED
         analysis.summary = result["summary"]
         analysis.technical_skill_analysis = result["technical_skill_analysis"]

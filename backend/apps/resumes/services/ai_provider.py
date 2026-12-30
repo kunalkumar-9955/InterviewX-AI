@@ -321,6 +321,10 @@ class OllamaAIProvider(BaseAIProvider):
             ],
         }
 
+        started_at = time.monotonic()
+        prompt_chars = len(system_prompt or "") + len(user_prompt or "")
+        body: dict[str, Any] = {}
+        raw_content = ""
         try:
             with httpx.Client(timeout=float(self.timeout_seconds)) as client:
                 resp = client.post(f"{self.base_url}/api/chat", json=request_body)
@@ -328,14 +332,58 @@ class OllamaAIProvider(BaseAIProvider):
                 body = resp.json()
         except httpx.TimeoutException as exc:
             _clear_ollama_warm(self.base_url, self.model_name)
+            _safe_record_ai_usage(
+                provider_name=self.provider_name,
+                model_name=self.model_name,
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                status="timeout",
+                prompt_chars=prompt_chars,
+                failure_reason="Local AI model request timed out.",
+            )
             raise AIProviderUnavailableError("Local AI model request timed out.") from exc
         except Exception as exc:
             _clear_ollama_warm(self.base_url, self.model_name)
+            _safe_record_ai_usage(
+                provider_name=self.provider_name,
+                model_name=self.model_name,
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                status="failed",
+                prompt_chars=prompt_chars,
+                failure_reason=type(exc).__name__,
+            )
             raise AIProviderUnavailableError("Unable to complete local AI request.") from exc
 
         _mark_ollama_warm(self.base_url, self.model_name)
         raw_content = (body.get("message") or {}).get("content", "")
-        return validate_json_against_schema(raw_content, json_schema)
+        input_tokens = body.get("prompt_eval_count")
+        output_tokens = body.get("eval_count")
+        duration_ms = int((time.monotonic() - started_at) * 1000)
+        try:
+            parsed = validate_json_against_schema(raw_content, json_schema)
+        except Exception as exc:
+            _safe_record_ai_usage(
+                provider_name=self.provider_name,
+                model_name=self.model_name,
+                duration_ms=duration_ms,
+                status="failed",
+                input_tokens=int(input_tokens) if isinstance(input_tokens, int) else None,
+                output_tokens=int(output_tokens) if isinstance(output_tokens, int) else None,
+                prompt_chars=prompt_chars,
+                response_chars=len(raw_content),
+                failure_reason=type(exc).__name__,
+            )
+            raise
+        _safe_record_ai_usage(
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            duration_ms=duration_ms,
+            status="success",
+            input_tokens=int(input_tokens) if isinstance(input_tokens, int) else None,
+            output_tokens=int(output_tokens) if isinstance(output_tokens, int) else None,
+            prompt_chars=prompt_chars,
+            response_chars=len(raw_content),
+        )
+        return parsed
 
     def analyze_resume(self, sanitized_payload: dict[str, Any]) -> dict[str, Any]:
         user_prompt = (
@@ -351,6 +399,15 @@ class OllamaAIProvider(BaseAIProvider):
             json_schema=RESUME_ANALYSIS_JSON_SCHEMA,
             temperature=0.1,
         )
+
+
+def _safe_record_ai_usage(**kwargs: Any) -> None:
+    try:
+        from apps.saas.services.ai_usage_tracker import record_ai_usage_event
+
+        record_ai_usage_event(**kwargs)
+    except Exception:
+        pass
 
 
 def get_ai_provider() -> BaseAIProvider:

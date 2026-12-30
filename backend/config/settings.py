@@ -22,6 +22,7 @@ def _env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+ENVIRONMENT = os.getenv("DJANGO_ENV", "development").strip().lower()
 DEBUG = _env_bool("DJANGO_DEBUG", default=False)
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or (
     "dev-only-insecure-key-change-in-production" if DEBUG else ""
@@ -56,6 +57,7 @@ INSTALLED_APPS = [
     "apps.evaluations",
     "apps.placements",
     "apps.proctoring",
+    "apps.saas",
 ]
 
 MIDDLEWARE = [
@@ -66,6 +68,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "apps.saas.middleware.CorrelationIdAndObservabilityMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -197,6 +200,10 @@ REST_FRAMEWORK = {
         "django_filters.rest_framework.DjangoFilterBackend",
     ),
     "DEFAULT_THROTTLE_RATES": {
+        "anon": os.getenv("ANON_RATE_LIMIT", "120/minute"),
+        "user": os.getenv("USER_RATE_LIMIT", "240/minute"),
+        "auth_anon": os.getenv("AUTH_ANON_RATE_LIMIT", "120/minute"),
+        "auth_user": os.getenv("AUTH_USER_RATE_LIMIT", "30/minute"),
         "interview_ai": os.getenv("INTERVIEW_AI_RATE_LIMIT", "30/minute"),
         "interview_tts": os.getenv("VOICE_TTS_RATE_LIMIT", "60/minute"),
         "proctoring_events": os.getenv("PROCTORING_EVENTS_RATE_LIMIT", "120/minute"),
@@ -243,14 +250,64 @@ CSRF_TRUSTED_ORIGINS = _env_list(
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "InterviewX AI API",
-    "DESCRIPTION": "Phase 1 & Phase 2 API — Authentication, User Profiles & Resume Intelligence",
-    "VERSION": "1.1.0",
+    "DESCRIPTION": "InterviewX AI SaaS API — Authentication, Resumes, Interviews, Voice, Evaluations, Placements, Proctoring & Admin",
+    "VERSION": "1.8.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
-# Basic security headers
+# Security headers & production cookie hardening
+ENABLE_API_DOCS = _env_bool("ENABLE_API_DOCS", default=DEBUG)
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", default=not DEBUG)
+
+if ENVIRONMENT == "production" and not DEBUG:
+    SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", default=True)
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Phase 8 SaaS, Billing, Observability & Backup configuration
+APP_RELEASE = os.getenv("APP_RELEASE", "0.8.0-local")
+PAYMENT_PROVIDER = os.getenv("PAYMENT_PROVIDER", "disabled").strip().lower()
+PAYMENT_SANDBOX_ENABLED = _env_bool("PAYMENT_SANDBOX_ENABLED", default=False)
+PAYMENT_WEBHOOK_SECRET = os.getenv("PAYMENT_WEBHOOK_SECRET", "")
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+
+EMAIL_PROVIDER_ENABLED = _env_bool("EMAIL_PROVIDER_ENABLED", default=False)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", default=True)
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@interviewx.local")
+
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+AI_ESTIMATED_COST_PER_1K_TOKENS_USD = os.getenv("AI_ESTIMATED_COST_PER_1K_TOKENS_USD", "0.000100")
+PG_BACKUP_DIR = os.getenv("PG_BACKUP_DIR", str(BASE_DIR / "backups"))
+
+
+def validate_runtime_configuration() -> None:
+    """Enforce production security invariants when DJANGO_ENV=production."""
+    if ENVIRONMENT != "production":
+        return
+    if DEBUG:
+        raise RuntimeError("DJANGO_DEBUG must be False when DJANGO_ENV=production.")
+    if "dev-only-insecure-key" in SECRET_KEY or len(SECRET_KEY) < 32:
+        raise RuntimeError("DJANGO_SECRET_KEY must be a strong secret (>=32 chars) in production.")
+    if "*" in ALLOWED_HOSTS:
+        raise RuntimeError("DJANGO_ALLOWED_HOSTS cannot contain '*' in production.")
+    if not os.getenv("POSTGRES_PASSWORD", ""):
+        raise RuntimeError("POSTGRES_PASSWORD must be configured in production.")
+
+
+validate_runtime_configuration()
 
 LOGGING = {
     "version": 1,

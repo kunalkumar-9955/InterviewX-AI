@@ -224,3 +224,33 @@ All proctoring endpoints use strict candidate ownership (`IsProctoringSessionOwn
 - **GET** `/api/v1/proctoring/admin/reviews/{id}/` — Full review detail including events, risk snapshots, appeals, audit trail, and `private_admin_notes`.
 - **POST** `/api/v1/proctoring/admin/reviews/{id}/resolve/` — Mark individual events `valid | invalid | inconclusive`, recalculate risk, set outcome (`cleared`, `inconclusive`, `needs_more_info`, `flagged_confirmed`), and append `ProctoringAuditLog`.
 - **POST** `/api/v1/proctoring/admin/appeals/{id}/resolve/` — Resolve candidate appeals (`accepted`, `rejected`, `needs_more_info`) with audit trail.
+
+---
+
+## Phase 8: Admin Console, SaaS Subscriptions, Observability & Backups
+
+### Health Probes & Account Security
+- **GET** `/api/v1/health/live/` — Liveness probe (`200` when ASGI worker responds).
+- **GET** `/api/v1/health/ready/` — Readiness probe (`200` on PostgreSQL `SELECT 1`, `503` otherwise).
+- **POST** `/api/v1/auth/change-password/` (`AuthUserThrottle`) — Verify current password, update password, blacklist prior refresh tokens, emit rotated cookie.
+- **GET/POST** `/api/v1/users/me/deletion-request/` — Submit or list candidate GDPR account deletion requests.
+
+### Candidate SaaS (`/api/v1/saas/`)
+- **GET** `/api/v1/saas/plans/` — List active tiers and honest payment gateway configuration state.
+- **GET** `/api/v1/saas/me/subscription/` — Active subscription, atomic monthly `quotas`, `usage_transactions`, and `payment_transactions`.
+- **POST** `/api/v1/saas/me/subscription/change/` — Activate free tiers directly; return `503` when paid provider is `disabled`, or `202` pending webhook intent in `sandbox`/`stripe`/`razorpay`.
+- **POST** `/api/v1/saas/me/subscription/cancel/` — Cancel renewal at period end or downgrade immediately.
+- **GET** `/api/v1/saas/me/analytics/` — Candidate progress series grouped strictly by compatible `rubric_version`.
+- **GET/POST** `/api/v1/saas/me/notifications/` — Retrieve in-app notifications or mark read.
+- **POST** `/api/v1/saas/billing/webhook/` — Constant-time HMAC-SHA256 verified, idempotent billing webhook handler.
+
+### Super Admin & Admin Console (`/api/v1/saas/admin/`)
+- **GET** `/api/v1/saas/admin/overview/` & **GET** `/api/v1/saas/admin/analytics/` (`IsAdminOrSuperAdmin`) — PostgreSQL-aggregated platform metrics and Recharts time-series datasets.
+- **GET** `/api/v1/saas/admin/health/` (`IsAdminOrSuperAdmin`) — Full dependency health (PostgreSQL latency, Ollama, speech, billing, email, Sentry, disk/memory).
+- **GET** `/api/v1/saas/admin/users/`, **GET** `/api/v1/saas/admin/users/{id}/`, **POST** `/api/v1/saas/admin/users/{id}/status/` (`IsAdminOrSuperAdmin`) — Search, filter, inspect, suspend (blacklists refresh tokens), and reactivate accounts.
+- **POST** `/api/v1/saas/admin/users/{id}/role/` (`IsSuperAdmin`) — Assign RBAC roles with anti-self-modification and audit logging.
+- **GET** `/api/v1/saas/admin/deletion-requests/`, **POST** `/api/v1/saas/admin/deletion-requests/{id}/resolve/` (`IsAdminOrSuperAdmin`).
+- **GET/POST** `/api/v1/saas/admin/plans/`, **PATCH** `/api/v1/saas/admin/plans/{id}/`, **GET** `/api/v1/saas/admin/subscriptions/`, **POST** `/api/v1/saas/admin/subscriptions/assign/` (`IsSuperAdmin` for mutations).
+- **GET** `/api/v1/saas/admin/ai-usage/`, **GET** `/api/v1/saas/admin/audit-logs/`, **GET** `/api/v1/saas/admin/operations/{resource}/` (`interviews | resumes | evaluations | placements`).
+- **GET/PATCH** `/api/v1/saas/admin/settings/` (`IsSuperAdmin` for `PATCH`) — Runtime `registration_enabled`, `maintenance_mode`, `usage_enforcement_enabled`.
+- **GET/POST** `/api/v1/saas/admin/backups/`, **POST** `/api/v1/saas/admin/backups/{id}/verify/` (`IsSuperAdmin`) — Real `pg_dump` archives, orphan file detection, SHA-256 + `pg_restore` verification.

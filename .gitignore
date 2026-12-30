@@ -35,10 +35,13 @@ frontend/.env.local
 *.sqlite
 *.db
 
-# Media / Static / Private Storage
+# Media / Static / Private Storage & Backups
 backend/staticfiles/
 backend/media/
 backend/private_storage/
+backend/backups/
+*.dump
+*.sql.gz
 
 # Node / Next.js
 node_modules/

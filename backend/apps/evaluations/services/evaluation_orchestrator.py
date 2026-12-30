@@ -28,6 +28,8 @@ from apps.evaluations.services.scoring_engine import (
 )
 from apps.evaluations.services.transcript_analyzer import analyze_session_transcript
 from apps.interviews.models import InterviewSession
+from apps.saas.services.ai_usage_tracker import ai_usage_context
+from apps.saas.services.notification_service import create_user_notification
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +232,7 @@ def run_evaluation_job(
     with transaction.atomic():
         evaluation = (
             InterviewEvaluation.objects.select_for_update()
-            .select_related("interview_session")
+            .select_related("interview_session", "user")
             .get(id=evaluation_id, user_id=user_id)
         )
         if evaluation.status == InterviewEvaluation.Status.COMPLETED:
@@ -262,6 +264,7 @@ def run_evaluation_job(
         )
 
     eval_provider = _resolve_provider(provider)
+    eval_user = evaluation.user
 
     try:
         analyzed_turns = analyze_session_transcript(session)
@@ -321,22 +324,27 @@ def run_evaluation_job(
         if not available:
             raise AIProviderUnavailableError(avail_reason)
 
-        question_results: list[dict[str, Any]] = []
-        for analyzed_turn in analyzed_turns:
-            question_results.append(
-                evaluate_single_turn(session, analyzed_turn, rubric, eval_provider)
-            )
+        with ai_usage_context(
+            user=eval_user,
+            request_type="evaluation",
+            interview_session_id=session.id,
+        ):
+            question_results: list[dict[str, Any]] = []
+            for analyzed_turn in analyzed_turns:
+                question_results.append(
+                    evaluate_single_turn(session, analyzed_turn, rubric, eval_provider)
+                )
 
-        overall_score, category_scores, avg_confidence = aggregate_evaluation_scores(
-            question_results, rubric
-        )
-        synthesis = synthesize_feedback_and_plan(
-            session=session,
-            question_evals=question_results,
-            category_scores=category_scores,
-            overall_score=overall_score,
-            provider=eval_provider,
-        )
+            overall_score, category_scores, avg_confidence = aggregate_evaluation_scores(
+                question_results, rubric
+            )
+            synthesis = synthesize_feedback_and_plan(
+                session=session,
+                question_evals=question_results,
+                category_scores=category_scores,
+                overall_score=overall_score,
+                provider=eval_provider,
+            )
         plan_items, recommended_focus, total_minutes = build_normalized_improvement_plan(
             synthesis.get("learning_plan_items") or [],
             question_results,
@@ -438,6 +446,17 @@ def run_evaluation_job(
                 ][:4],
             }
             sess_locked.save(update_fields=["evaluation_summary", "updated_at"])
+
+        try:
+            create_user_notification(
+                user=eval_user,
+                category="evaluation",
+                title="Evaluation report ready",
+                message=f"Performance evaluation for {session.target_role} finished (score: {overall_score or 'N/A'}).",
+                action_url=f"/interviews/{ev.interview_session_id}/results",
+            )
+        except Exception:
+            pass
 
         return ev
 

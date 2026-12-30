@@ -71,6 +71,12 @@ from apps.placements.services.round_orchestrator import (
 )
 from apps.placements.services.schedule_service import advance_simulation_clock
 from apps.resumes.models import Resume
+from apps.saas.services.usage_service import (
+    UsageQuotaExceededError,
+    commit_feature_usage,
+    release_feature_usage,
+    reserve_feature_usage,
+)
 
 
 def _get_owned_drive(request: Request, drive_id) -> PlacementDrive:
@@ -244,6 +250,19 @@ class PlacementDriveListCreateView(APIView):
         v = ser.validated_data
 
         try:
+            usage_tx = reserve_feature_usage(
+                user=request.user,
+                feature_type="placements",
+                idempotency_key=request.headers.get("X-Idempotency-Key", ""),
+            )
+        except UsageQuotaExceededError as exc:
+            return error_response(
+                message=str(exc),
+                errors={"quota": [str(exc)], "code": ["quota_exceeded"]},
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            )
+
+        try:
             drive = create_placement_drive(
                 user=request.user,
                 company_id=v["company_id"],
@@ -258,17 +277,24 @@ class PlacementDriveListCreateView(APIView):
                 custom_schedules=v.get("custom_schedules"),
             )
         except DuplicateActiveDriveError as exc:
+            release_feature_usage(usage_tx, reason="duplicate_active_drive")
             return error_response(
                 message=str(exc),
                 errors={"drive": [str(exc)]},
                 status_code=status.HTTP_409_CONFLICT,
             )
         except PlacementDriveError as exc:
+            release_feature_usage(usage_tx, reason="placement_drive_error")
             return error_response(
                 message=str(exc),
                 errors={"drive": [str(exc)]},
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+        except Exception:
+            release_feature_usage(usage_tx, reason="placement_drive_unexpected_error")
+            raise
+
+        commit_feature_usage(usage_tx, reference_id=str(drive.id))
 
         return success_response(
             data=PlacementDriveDetailSerializer(drive).data,

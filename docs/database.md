@@ -255,3 +255,19 @@ Engine: **PostgreSQL 18** (`interviewx_db`, owner `interviewx_user`)
 - **`proctoring_reviews` (`ProctoringReview`)**: Human review status separating `candidate_summary_note` from `private_admin_notes`.
 - **`proctoring_appeals` (`ProctoringAppeal`)**: Candidate-submitted appeals with `reason_category`, written `explanation`, and admin `resolution_note` (separate from `private_admin_notes`).
 - **`proctoring_audit_logs` (`ProctoringAuditLog`)**: Immutable log of session lifecycle, consent, admin resolutions, appeal decisions, and retention purges.
+
+---
+
+## Phase 8 Tables (`apps.users` updates & `apps.saas`)
+
+- **`users` updates (`User`)** & **`user_account_deletion_requests` (`AccountDeletionRequest`)**: Added RBAC `role`, `suspended_at`, `suspended_reason`, `suspended_by`, and candidate-submitted GDPR account deletion queue.
+- **`saas_subscription_plans` (`SubscriptionPlan`)**: Configurable tiers (`free`, `pro`, `premium`) with monthly limits (`interviews_limit_monthly`, `resumes_limit_monthly`, `evaluations_limit_monthly`, `placements_limit_monthly`, `ai_requests_limit_monthly`) and `feature_flags`.
+- **`saas_subscriptions` (`Subscription`)**: One-to-one user entitlement tracking `billing_interval`, `status`, `current_period_start`, `current_period_end`, and `cancel_at_period_end`.
+- **`saas_subscription_usage` (`SubscriptionUsage`)** & **`saas_usage_transactions` (`UsageTransaction`)**: Row-locked monthly counters (`*_used`, `*_reserved`) paired with atomic `reserve` / `commit` / `release` ledger rows and idempotency keys.
+- **`saas_payment_transactions` (`PaymentTransaction`)** & **`saas_billing_events` (`BillingEvent`)**: Gateway-agnostic payment records and idempotent `(provider_name, external_event_id)` webhook logs.
+- **`saas_ai_usage_logs` (`AIUsageLog`)**: Inference telemetry tracking latency, `provider` vs `estimated` vs `unavailable` token provenance, local `$0.00` vs estimated compute cost, and process memory.
+- **`saas_platform_settings` (`PlatformSetting`)**: Runtime configuration (`registration_enabled`, `maintenance_mode`, `usage_enforcement_enabled`).
+- **`saas_notifications` (`Notification`)**: Persistent in-app notifications & email delivery status ledger.
+- **`saas_platform_audit_logs` (`PlatformAuditLog`)**: Immutable audit log for sensitive RBAC, user status, billing, setting, and backup operations.
+- **`saas_database_backup_records` (`DatabaseBackupRecord`)**: Tracks `pg_dump` archives, byte size, SHA-256 checksums, and verification status.
+- **`saas_platform_error_logs` (`PlatformErrorLog`)**: Sanitized 5xx error logs correlated via `X-Correlation-ID`.

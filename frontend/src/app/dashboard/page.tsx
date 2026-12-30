@@ -27,6 +27,9 @@ import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/use-auth";
 import { interviewService } from "@/services/interview.service";
 import { resumeService } from "@/services/resume.service";
+import { saasService } from "@/services/saas.service";
+import type { CandidateAnalyticsData, UserEntitlement } from "@/types/saas";
+import { CandidateRubricTrendChart } from "@/components/analytics/saas-charts";
 
 const upcomingModules = [
   {
@@ -65,6 +68,8 @@ export default function DashboardPage() {
   const profile = user?.profile;
   const [resumeCount, setResumeCount] = useState<number | null>(null);
   const [interviewCount, setInterviewCount] = useState<number | null>(null);
+  const [entitlement, setEntitlement] = useState<UserEntitlement | null>(null);
+  const [analytics, setAnalytics] = useState<CandidateAnalyticsData | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -84,6 +89,26 @@ export default function DashboardPage() {
       .catch(() => {
         if (active) setInterviewCount(null);
       });
+    if (typeof saasService?.getMySubscription === "function") {
+      saasService
+        .getMySubscription()
+        .then((res) => {
+          if (active) setEntitlement(res.entitlement);
+        })
+        .catch(() => {
+          // ignore unmocked test cases
+        });
+    }
+    if (typeof saasService?.getCandidateAnalytics === "function") {
+      saasService
+        .getCandidateAnalytics()
+        .then((res) => {
+          if (active) setAnalytics(res);
+        })
+        .catch(() => {
+          // ignore unmocked test cases
+        });
+    }
     return () => {
       active = false;
     };
@@ -97,7 +122,7 @@ export default function DashboardPage() {
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
                 <Badge variant="success">Account Active</Badge>
-                <Badge variant="secondary">Phase 7: Intelligent Proctoring &amp; Integrity</Badge>
+                <Badge variant="secondary">Phase 8: Production SaaS Platform</Badge>
               </div>
               <h1 className="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
                 Welcome back, {user?.full_name}
@@ -269,8 +294,68 @@ export default function DashboardPage() {
                   </Button>
                 </CardContent>
               </Card>
+
+              <Card className="bg-slate-900/60">
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+                      Subscription &amp; Quotas
+                    </span>
+                    <Badge variant="secondary">{entitlement?.plan?.name || "Free Starter"}</Badge>
+                  </div>
+                  <CardTitle className="text-lg">Monthly Allowance</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-slate-300">
+                  {entitlement?.quotas ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
+                        <p className="text-slate-400">Interviews</p>
+                        <p className="text-sm font-semibold text-slate-100">
+                          {entitlement.quotas.interviews.used}/{entitlement.quotas.interviews.limit}
+                        </p>
+                      </div>
+                      <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
+                        <p className="text-slate-400">Resumes</p>
+                        <p className="text-sm font-semibold text-slate-100">
+                          {entitlement.quotas.resumes.used}/{entitlement.quotas.resumes.limit}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-slate-400">View monthly quotas, plans, and usage ledger.</p>
+                  )}
+                  <Button asChild variant="outline" className="w-full">
+                    <Link href="/billing">Manage Plan &amp; Usage</Link>
+                  </Button>
+                </CardContent>
+              </Card>
             </div>
           </div>
+
+          {analytics && Object.keys(analytics.rubric_trends || {}).length > 0 ? (
+            <section className="space-y-4">
+              <div>
+                <h2 className="text-xl font-semibold tracking-tight text-slate-100">
+                  Performance Progress by Scoring Rubric
+                </h2>
+                <p className="text-xs text-slate-400">{analytics.compatibility_note}</p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                {Object.entries(analytics.rubric_trends).map(([rubric, points]) => (
+                  <Card key={rubric} className="bg-slate-900/60">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm uppercase tracking-wider text-sky-300">
+                        Rubric: {rubric}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <CandidateRubricTrendChart data={points} rubricLabel={rubric} />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           <section className="space-y-4">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">

@@ -79,3 +79,12 @@ python manage.py seed_proctoring_policies
 python manage.py purge_expired_proctoring_records --dry-run
 ```
 Browser-local `@mediapipe/tasks-vision` WASM (`vision_wasm_*`) and `face_landmarker.task` are served statically from `frontend/public/mediapipe/`.
+
+### Phase 8 SaaS Defaults, Backups & Production Checks
+```bash
+cd backend
+python manage.py seed_saas_defaults
+python manage.py cleanup_orphan_files
+python manage.py backup_database --verify
+```
+See [Production Deployment Guide](deployment.md) and [PostgreSQL Backup & Recovery](backup-recovery.md) for Docker/Nginx setup and automated restore verification.

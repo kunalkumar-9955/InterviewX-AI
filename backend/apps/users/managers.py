@@ -50,6 +50,7 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
+        extra_fields.setdefault("role", "super_admin")
         extra_fields.setdefault("full_name", "Platform Admin")
 
         if extra_fields.get("is_staff") is not True:

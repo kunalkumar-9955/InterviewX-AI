@@ -30,6 +30,12 @@ from apps.interviews.services.conversation_orchestrator import (
 )
 from apps.interviews.services.conversation_state import InvalidStateTransitionError
 from apps.interviews.throttling import InterviewAIThrottle
+from apps.saas.services.usage_service import (
+    UsageQuotaExceededError,
+    commit_feature_usage,
+    release_feature_usage,
+    reserve_feature_usage,
+)
 
 
 def _get_owned_session(request: Request, session_id) -> InterviewSession:
@@ -69,17 +75,36 @@ class InterviewSessionListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         v = serializer.validated_data
 
-        session = create_interview_session(
-            user=request.user,
-            interview_type=v["interview_type"],
-            persona=v["persona"],
-            target_role=v["target_role"],
-            experience_level=v["experience_level"],
-            duration_minutes=v["duration_minutes"],
-            difficulty=v["difficulty"],
-            focus_topics=v.get("focus_topics", []),
-            resume=v.get("resume_id"),
-        )
+        try:
+            usage_tx = reserve_feature_usage(
+                user=request.user,
+                feature_type="interviews",
+                idempotency_key=request.headers.get("X-Idempotency-Key", ""),
+            )
+        except UsageQuotaExceededError as exc:
+            return error_response(
+                message=str(exc),
+                errors={"quota": [str(exc)], "code": ["quota_exceeded"]},
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            )
+
+        try:
+            session = create_interview_session(
+                user=request.user,
+                interview_type=v["interview_type"],
+                persona=v["persona"],
+                target_role=v["target_role"],
+                experience_level=v["experience_level"],
+                duration_minutes=v["duration_minutes"],
+                difficulty=v["difficulty"],
+                focus_topics=v.get("focus_topics", []),
+                resume=v.get("resume_id"),
+            )
+        except Exception:
+            release_feature_usage(usage_tx, reason="interview_create_error")
+            raise
+
+        commit_feature_usage(usage_tx, reference_id=str(session.id))
         return success_response(
             data=InterviewSessionDetailSerializer(session).data,
             message="Interview session created.",

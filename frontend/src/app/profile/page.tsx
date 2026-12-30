@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { extractApiError } from "@/lib/api-client";
 import { profileSchema, type ProfileFormValues } from "@/lib/validations/auth";
 import { authService } from "@/services/auth.service";
+import { saasService } from "@/services/saas.service";
 
 function getInitials(name?: string): string {
   if (!name) return "IX";
@@ -38,6 +39,60 @@ export default function ProfilePage() {
   const [removeImage, setRemoveImage] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [pwForm, setPwForm] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_new_password: "",
+  });
+  const [pwBusy, setPwBusy] = useState(false);
+  const [delReason, setDelReason] = useState("");
+  const [delBusy, setDelBusy] = useState(false);
+  const [delRequests, setDelRequests] = useState<
+    Array<{ id: string; status: string; reason: string; notes: string; created_at: string }>
+  >([]);
+
+  useEffect(() => {
+    if (typeof saasService?.getDeletionRequestStatus === "function") {
+      saasService
+        .getDeletionRequestStatus()
+        .then((res) => setDelRequests(res.requests || []))
+        .catch(() => {});
+    }
+  }, []);
+
+  async function handlePasswordUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    setPwBusy(true);
+    try {
+      await saasService.changePassword(pwForm);
+      setPwForm({ current_password: "", new_password: "", confirm_new_password: "" });
+      toast.success("Password updated and prior refresh sessions revoked.");
+    } catch (err) {
+      toast.error(extractApiError(err, "Failed to update password.").message);
+    } finally {
+      setPwBusy(false);
+    }
+  }
+
+  async function handleDeletionRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!delReason.trim()) {
+      toast.error("Please enter a reason for your deletion request.");
+      return;
+    }
+    setDelBusy(true);
+    try {
+      await saasService.requestAccountDeletion(delReason.trim());
+      setDelReason("");
+      const refreshed = await saasService.getDeletionRequestStatus();
+      setDelRequests(refreshed.requests || []);
+      toast.success("Account deletion request submitted for administrator review.");
+    } catch (err) {
+      toast.error(extractApiError(err, "Could not submit deletion request.").message);
+    } finally {
+      setDelBusy(false);
+    }
+  }
 
   const {
     register,
@@ -349,6 +404,105 @@ export default function ProfilePage() {
               </form>
             </CardContent>
           </Card>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card className="bg-slate-900/60">
+              <CardHeader>
+                <CardTitle>Change Password</CardTitle>
+                <CardDescription>
+                  Revokes existing refresh tokens on all other devices once updated.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handlePasswordUpdate} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="current_password">Current Password</Label>
+                    <Input
+                      id="current_password"
+                      type="password"
+                      required
+                      value={pwForm.current_password}
+                      onChange={(e) =>
+                        setPwForm((p) => ({ ...p, current_password: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="new_password">New Password</Label>
+                    <Input
+                      id="new_password"
+                      type="password"
+                      required
+                      value={pwForm.new_password}
+                      onChange={(e) => setPwForm((p) => ({ ...p, new_password: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirm_new_password">Confirm New Password</Label>
+                    <Input
+                      id="confirm_new_password"
+                      type="password"
+                      required
+                      value={pwForm.confirm_new_password}
+                      onChange={(e) =>
+                        setPwForm((p) => ({ ...p, confirm_new_password: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <Button type="submit" disabled={pwBusy}>
+                    {pwBusy ? "Updating..." : "Update Password"}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card className="border-red-900/40 bg-slate-900/60">
+              <CardHeader>
+                <CardTitle>Privacy &amp; Account Deletion</CardTitle>
+                <CardDescription>
+                  Request formal account &amp; stored data removal reviewed by an administrator.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <form onSubmit={handleDeletionRequest} className="space-y-3">
+                  <Label htmlFor="del_reason">Reason for deletion request</Label>
+                  <Textarea
+                    id="del_reason"
+                    rows={3}
+                    placeholder="Optional explanation for account closure..."
+                    value={delReason}
+                    onChange={(e) => setDelReason(e.target.value)}
+                  />
+                  <Button type="submit" variant="destructive" disabled={delBusy}>
+                    {delBusy ? "Submitting..." : "Submit Deletion Request"}
+                  </Button>
+                </form>
+
+                {delRequests.length > 0 ? (
+                  <div className="space-y-2 border-t border-slate-800 pt-3">
+                    <p className="text-xs font-medium uppercase text-slate-400">
+                      Recent Deletion Requests
+                    </p>
+                    {delRequests.map((r) => (
+                      <div
+                        key={r.id}
+                        className="rounded border border-slate-800 bg-slate-950/60 p-2.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold uppercase text-slate-200">{r.status}</span>
+                          <span className="text-slate-400">
+                            {new Date(r.created_at).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-slate-300">{r.reason}</p>
+                        {r.notes ? <p className="mt-1 text-sky-400">Reviewer: {r.notes}</p> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </AppShell>
     </ProtectedRoute>

@@ -8,6 +8,8 @@ InterviewX AI is an AI-powered interview preparation and company-based recruitme
 - **Phase 4 (Complete)**: Real-Time Voice & Video Interview — Django Channels + Daphne ASGI WebSockets (`/ws/interviews/<session_id>/`), natural English neural TTS (`edge-tts` with exact `WordBoundary` sync + offline Windows SAPI fallback), local Whisper (`base.en`) & Vosk STT, VAD auto-submission, distraction-free Active Interview Studio, and synchronized transcript persistence.
 - **Phase 5 (Complete)**: AI Evaluation, Detailed Performance Reports & Personalized Improvement Engine — dedicated `apps.evaluations` domain (`InterviewEvaluation`, `QuestionEvaluation`, `ImprovementPlan`), non-blocking post-commit evaluation execution (`pending` → `processing` → `completed`/`failed`/`needs_review`), role-specific deterministic scoring rubrics, transcript-evidence verification, personalized study plans, historical compatible-rubric trend analytics, and `/interviews/[id]/results` dashboard.
 - **Phase 6 (Complete)**: Company-Based Placement Drive Simulator — `apps.placements` (`11` illustrative companies, role-specific templates, template versioning, eligibility verification with practice override, accelerated & multi-day schedules with simulation clock, aptitude/technical/coding engines, Phase 3–5 interview/evaluation round integration, admin APIs, and `/placements/*` workflows).
+- **Phase 7 (Complete)**: Intelligent Proctoring & Assessment Integrity System — `apps.proctoring` (opt-in consent workflow, local camera/microphone/fullscreen/browser monitors, event timeline, bounded risk scoring, appeals, and admin integrity review console).
+- **Phase 8 (Complete)**: Admin Console, SaaS Platform & Production Hardening — `apps.saas` (RBAC hierarchy, user suspension & token revocation, password changes & GDPR deletion requests, configurable plans & atomic quota enforcement, HMAC webhook payment adapter, AI usage telemetry, Recharts analytics, correlation-ID observability, PostgreSQL `pg_dump` backups/verification, production Docker/Nginx templates, and `/admin/*` + `/billing` interfaces).
 
 ---
 
@@ -140,3 +142,7 @@ npm.cmd run test:e2e
 - [OS-Specific Setup Guide](docs/setup.md)
 - [Phase 7 Proctoring & Privacy Policy](docs/proctoring.md)
 - [Browser & Hardware Limitations](docs/browser-limitations.md)
+- [Phase 8 SaaS & Admin Architecture](docs/saas-architecture.md)
+- [Production Deployment Guide](docs/deployment.md)
+- [PostgreSQL Backup & Recovery](docs/backup-recovery.md)
+- [Security Audit Summary](docs/security-audit.md)

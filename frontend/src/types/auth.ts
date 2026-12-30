@@ -13,6 +13,7 @@ export interface User {
   id: string;
   full_name: string;
   email: string;
+  role?: "candidate" | "moderator" | "admin" | "super_admin" | "institution_admin";
   is_active: boolean;
   is_staff?: boolean;
   date_joined: string;

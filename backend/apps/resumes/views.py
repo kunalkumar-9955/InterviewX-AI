@@ -8,6 +8,12 @@ from rest_framework.views import APIView
 
 from apps.common.responses import error_response, success_response
 from apps.resumes.models import ExtractedResumeProfile, Resume, ResumeAnalysis
+from apps.saas.services.usage_service import (
+    UsageQuotaExceededError,
+    commit_feature_usage,
+    release_feature_usage,
+    reserve_feature_usage,
+)
 from apps.resumes.permissions import IsResumeOwner
 from apps.resumes.serializers import (
     ExtractedResumeProfileSerializer,
@@ -54,9 +60,32 @@ class ResumeListCreateView(APIView):
     def post(self, request: Request):
         serializer = ResumeUploadSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        resume = serializer.save()
 
-        processed_resume = process_resume_pipeline(resume)
+        try:
+            usage_tx = reserve_feature_usage(
+                user=request.user,
+                feature_type="resumes",
+                idempotency_key=request.headers.get("X-Idempotency-Key", ""),
+            )
+        except UsageQuotaExceededError as exc:
+            return error_response(
+                message=str(exc),
+                errors={"quota": [str(exc)], "code": ["quota_exceeded"]},
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            )
+
+        try:
+            resume = serializer.save()
+            processed_resume = process_resume_pipeline(resume)
+        except Exception:
+            release_feature_usage(usage_tx, reason="resume_upload_error")
+            raise
+
+        if processed_resume.processing_status == Resume.ProcessingStatus.FAILED:
+            release_feature_usage(usage_tx, reason="resume_extraction_failed")
+        else:
+            commit_feature_usage(usage_tx, reference_id=str(processed_resume.id))
+
         detail = ResumeDetailSerializer(processed_resume)
         message = (
             "Resume uploaded, but text extraction requires OCR."
