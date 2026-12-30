@@ -553,3 +553,23 @@ class TestPhase8TelemetryAnalyticsHealthAndBackups:
         assert verify_res.status_code == status.HTTP_200_OK
         assert verify_res.json()["data"]["status"] == DatabaseBackupRecord.Status.VERIFIED
         assert "SHA-256 verified" in verify_res.json()["data"]["verification_notes"]
+
+    def test_promote_super_admin_cli_requires_confirmation_and_audits(self, users_bundle):
+        from django.core.management import CommandError, call_command
+
+        cand = users_bundle["candidate"]
+        with pytest.raises(CommandError):
+            with patch("builtins.input", return_value="wrong@example.com"):
+                call_command("promote_super_admin", email=cand.email)
+
+        cand.refresh_from_db()
+        assert cand.role == User.Role.CANDIDATE
+
+        call_command("promote_super_admin", email=cand.email, confirm=True)
+        cand.refresh_from_db()
+        assert cand.role == User.Role.SUPER_ADMIN
+        assert cand.is_staff is True
+        assert cand.is_superuser is True
+        assert PlatformAuditLog.objects.filter(
+            action="rbac.super_admin_promoted_cli", target_id=str(cand.id)
+        ).exists()

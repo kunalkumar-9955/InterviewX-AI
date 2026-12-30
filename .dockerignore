@@ -1,0 +1,35 @@
+.git/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local environment secrets must NEVER be bundled into container images
+.env
+.env.*
+backend/.env
+frontend/.env.local
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+*.pem
+*.key
+*.crt
+*.p12
+
+# Runtime data, backups, and build/test caches
+backend/private_storage/
+backend/media/
+backend/staticfiles/
+backend/backups/
+*.dump
+*.sql
+*.sqlite3
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/test-results/
+frontend/playwright-report/

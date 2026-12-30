@@ -27,11 +27,18 @@ Configure `backend/.env` before starting production containers (`DJANGO_ENV=prod
 
 ## Container Deployment Steps
 
+First register a real operator account normally, then promote it safely with explicit confirmation:
+```bash
+docker compose -f deploy/docker-compose.prod.yml exec backend python manage.py promote_super_admin --email ops@example.com --confirm
+```
+
 ```bash
 docker compose -f deploy/docker-compose.prod.yml build
 docker compose -f deploy/docker-compose.prod.yml up -d
 docker compose -f deploy/docker-compose.prod.yml exec backend python manage.py check --deploy
 ```
+
+- Both backend (`appuser`) and frontend (`nextjs`) containers execute as non-root UID `1001`, guarded by `.dockerignore` against `.env` or runtime storage leakage, with `mem_limit`/`cpus` resource limits and service `healthcheck` gates.
 
 ## Health Probes
 
