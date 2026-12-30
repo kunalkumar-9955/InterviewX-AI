@@ -62,8 +62,9 @@ playwright-report/
 test-results/
 blob-report/
 
-# IDE & OS
+# IDE, OS & Local PID files
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+.run/

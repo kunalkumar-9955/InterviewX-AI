@@ -1,148 +1,206 @@
-# InterviewX AI
+# InterviewX AI — Community Edition
 
-InterviewX AI is an AI-powered interview preparation and company-based recruitment simulation platform.
-
-- **Phase 1 (Complete)**: Modular monolith foundation, PostgreSQL 18 custom `User`/`UserProfile`, JWT + `HttpOnly` refresh cookie authentication, protected dashboard, and profile management.
-- **Phase 2 (Complete)**: Resume Intelligence — private PDF/DOCX storage, PyMuPDF & python-docx text extraction (with scanned/OCR detection), deterministic structured fact extraction, editable candidate resume profiles, and pluggable AI resume analysis (Ollama-first with strict JSON schema validation and PII/prompt-injection safeguards).
-- **Phase 3 (Complete)**: Dynamic AI Interview Engine — configurable interview sessions (`hr`, `technical`, `behavioral`, `mixed`) and interviewer personas (`friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer`), resume-grounded dynamic question generation, natural multi-turn orchestration (`acknowledge`, `clarify`, `probe`, `challenge`, `transition`, `explain`), bounded context management, row-locked concurrency + duplicate-submission protection, pause/resume/end lifecycle, and post-interview evaluation.
-- **Phase 4 (Complete)**: Real-Time Voice & Video Interview — Django Channels + Daphne ASGI WebSockets (`/ws/interviews/<session_id>/`), natural English neural TTS (`edge-tts` with exact `WordBoundary` sync + offline Windows SAPI fallback), local Whisper (`base.en`) & Vosk STT, VAD auto-submission, distraction-free Active Interview Studio, and synchronized transcript persistence.
-- **Phase 5 (Complete)**: AI Evaluation, Detailed Performance Reports & Personalized Improvement Engine — dedicated `apps.evaluations` domain (`InterviewEvaluation`, `QuestionEvaluation`, `ImprovementPlan`), non-blocking post-commit evaluation execution (`pending` → `processing` → `completed`/`failed`/`needs_review`), role-specific deterministic scoring rubrics, transcript-evidence verification, personalized study plans, historical compatible-rubric trend analytics, and `/interviews/[id]/results` dashboard.
-- **Phase 6 (Complete)**: Company-Based Placement Drive Simulator — `apps.placements` (`11` illustrative companies, role-specific templates, template versioning, eligibility verification with practice override, accelerated & multi-day schedules with simulation clock, aptitude/technical/coding engines, Phase 3–5 interview/evaluation round integration, admin APIs, and `/placements/*` workflows).
-- **Phase 7 (Complete)**: Intelligent Proctoring & Assessment Integrity System — `apps.proctoring` (opt-in consent workflow, local camera/microphone/fullscreen/browser monitors, event timeline, bounded risk scoring, appeals, and admin integrity review console).
-- **Phase 8 (Complete)**: Admin Console, SaaS Platform & Production Hardening — `apps.saas` (RBAC hierarchy, user suspension & token revocation, password changes & GDPR deletion requests, configurable plans & atomic quota enforcement, HMAC webhook payment adapter, AI usage telemetry, Recharts analytics, correlation-ID observability, PostgreSQL `pg_dump` backups/verification, production Docker/Nginx templates, and `/admin/*` + `/billing` interfaces).
+InterviewX AI Community Edition is a full-stack, local-first AI interview preparation, multi-round company placement simulation, voice conversation, and integrity platform licensed under the MIT License.
 
 ---
 
-## Implemented Features
+## 1. Introduction
 
-### Phase 1 — Foundation & Authentication
-- Custom `User` (UUID PK, email identifier, case-insensitive uniqueness) & `UserProfile`.
-- JWT access tokens in frontend memory + rotated/blacklisted `HttpOnly` refresh cookies.
-- Protected Dashboard and Candidate Profile settings.
+InterviewX AI combines a **Django 5.2 + Channels (Daphne ASGI)** modular monolith, **PostgreSQL 18**, **Next.js 15 App Router**, browser-local **MediaPipe Vision**, and local **Ollama (`qwen3:4b`)** inference so students, job seekers, and educators can practice realistic technical, HR, and behavioral interviews without mandatory cloud subscriptions.
 
-### Phase 2 — Resume Intelligence
-- **Secure Resume Upload & Private Storage**: Accepts `.pdf` and `.docx` up to configurable max size (`5 MB` default), validates extensions, MIME types, magic signatures, and document structure, and stores files under `backend/private_storage/resumes/` with randomized filenames (never publicly URL-accessible).
-- **Text Extraction**:
-  - **PDF**: Page-by-page extraction via `PyMuPDF`, Unicode normalization, and explicit detection of empty/image-only/scanned PDFs (`requires_ocr = true` instead of faking OCR).
-  - **DOCX**: Ordered paragraph and table extraction via `python-docx`.
-- **Deterministic Structured Extraction**: Extracts factual `personal_info`, `education`, categorized `skills`, `experience`, `projects`, `certifications`, and `additional_sections` without inventing missing fields or inferring work experience from skill keywords.
-- **Pluggable AI Resume Analysis**:
-  - `BaseAIProvider` abstraction with `OllamaAIProvider` (`/api/tags` + `/api/chat`) and `DisabledAIProvider`.
-  - Strips PII (email/phone) and neutralizes prompt-injection markers before AI inference, and validates AI output against a strict JSON Schema.
-  - When Ollama or a model is unavailable, deterministic extraction succeeds and AI analysis is honestly marked `unavailable`.
-- **Frontend Resume Workspace (`/resumes`, `/resumes/[id]`)**: Drag-and-drop upload with real upload progress, processing/AI status badges, editable extracted profile, analysis viewer, retry action, and confirmed deletion.
+## 2. Purpose
 
-### Phase 3 — Dynamic AI Interview Engine
-- **Session Configuration (`/interviews/new`)**: Choose interview type (`hr`, `technical`, `behavioral`, `mixed`), interviewer persona (`friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer`), target job role, experience level, duration (`10`–`60` min), initial difficulty, optional focus topics, and an optional extracted resume owned by the current user.
-- **Natural Multi-Turn Orchestration (`apps.interviews`)**:
-  - Uses the shared `BaseAIProvider.chat_json` / `OllamaAIProvider` pipeline (verified live with `qwen3:4b`, `OLLAMA_THINK=False`) with strict JSON Schema validation and hidden internal assessments during active interviews.
-  - Supports structured response decisions (`acknowledge`, `clarify`, `probe`, `challenge`, `transition`, `explain`), follow-up caps, duplicate-question suppression, and adaptive difficulty adjustments.
-  - Bounded context construction omits resume PII (`personal_info`, emails, phone numbers) and isolates untrusted candidate text inside explicit delimiters.
-- **Safe Session Lifecycle & Recovery (`/interviews`, `/interviews/[id]`)**:
-  - Validated transitions across `draft`, `active`, `paused`, `completed`, and `cancelled` states.
-  - Row locking (`select_for_update`), `submission_id` idempotency, answer preservation on AI failure (`Retry Pending Turn`), pause/resume controls, end-interview confirmation, and post-interview evaluation summary revealed only after completion.
-  - Endpoint rate throttling (`INTERVIEW_AI_RATE_LIMIT`, default `30/minute`).
+Most interview prep tools either expose static question lists or stream sensitive candidate resumes and audio to proprietary third-party APIs. InterviewX AI Community Edition puts resume intelligence, adaptive interview orchestration, rubric-based evaluation, placement round simulation, and Super Admin governance on infrastructure you own and inspect.
 
-### Phase 4 — Real-Time Voice Interview
-- **Pluggable Speech Providers (`apps.voice`)**:
-  - **STT**: `LocalVoskSTTProvider` (100% offline 16kHz PCM streaming via `vosk`) and `BrowserSTTAdapter` (`SpeechRecognition` adapter) behind `STTProviderFactory`.
-  - **TTS**: `EdgeTTSProvider` (natural neural English voices matched by persona with millisecond `WordBoundary` alignment + bounded audio cache) and `LocalSapiTTSProvider` (offline Windows `System.Speech` WAV fallback) behind `TTSProviderFactory`.
-- **Authenticated ASGI WebSockets (`channels` + `daphne`)**: JWT auth handshake, session ownership enforcement, monotonic event sequencing, stale turn guards, token refresh support, and automatic exponential-backoff reconnects.
-- **Real-Time Interview Room (`/interviews/[id]`)**: Mic & speaker verification, live RMS audio level bar, silence detection, progressive word-synced AI transcript during speech, live partial & final candidate speech recognition, **Finish Answer**, **Repeat Question**, **Stop Audio**, optional local self-view camera preview (zero proctoring/recording), and typed fallback.
+## 3. Screenshots & Demo
 
----
+> **Screenshot Placeholder**: No binary screenshots are committed in this initial Community Edition repository. Contributors adding genuine UI captures should save unredacted screenshots (free of personal emails, resumes, or secrets) under `docs/screenshots/` and link them here:
+> - `docs/screenshots/dashboard.png` — Candidate Dashboard & Plan Quotas
+> - `docs/screenshots/interview-studio.png` — Distraction-Free Voice Interview Studio
+> - `docs/screenshots/evaluation-report.png` — Rubric-Separated Performance Report
+> - `docs/screenshots/admin-console.png` — Super Admin Console & Analytics
 
-## Technology Stack
+## 4. Main Features (All 8 Implemented Phases)
 
-- **Frontend**: Next.js 15 (App Router), TypeScript, Tailwind CSS, shadcn/ui, React Hook Form, Zod, TanStack Query, Axios, Lucide React, Sonner
-- **Backend**: Python 3.13+ (verified on `3.15.2`), Django 5.2 LTS, Django Channels + Daphne (ASGI), Django REST Framework, Simple JWT, django-cors-headers, django-filter, drf-spectacular, python-dotenv, PyMuPDF, python-docx, httpx, jsonschema, edge-tts, vosk
-- **Database**: PostgreSQL 18, psycopg 3
-- **AI Provider (Optional Local)**: Ollama (`OLLAMA_BASE_URL`, `OLLAMA_MODEL`)
-- **Testing**: pytest, pytest-django, pytest-cov, Vitest, React Testing Library, Playwright
+| Phase | Module | Key Capabilities | Requirements / Optional Dependencies |
+| --- | --- | --- | --- |
+| **1** | **Auth & Profile** (`apps.users`) | UUID user accounts, JWT in-memory access tokens, rotated/blacklisted `HttpOnly` refresh cookies, profile image & bio management | PostgreSQL |
+| **2** | **Resume Intelligence** (`apps.resumes`) | Private `.pdf`/`.docx` upload validation, PyMuPDF & python-docx extraction, scanned OCR detection, deterministic profile parsing, schema-validated AI review | PostgreSQL; Local AI (`Ollama`) optional (degrades cleanly) |
+| **3** | **Dynamic AI Interview Engine** (`apps.interviews`) | `hr`, `technical`, `behavioral`, `mixed` sessions; personas (`friendly_hr`, `strict_hr`, `technical_interviewer`, `senior_engineer`); adaptive follow-ups & recovery retry | PostgreSQL + Ollama (`qwen3:4b`) |
+| **4** | **Voice & Speech Studio** (`apps.voice`) | Real-time Daphne ASGI WebSockets (`/ws/interviews/{id}/`), Whisper (`base.en`) / Vosk / Web Speech STT, neural Edge TTS with word sync + Windows SAPI fallback, VAD auto-submit | ASGI (`daphne`), Microphone, Speaker; Internet for `edge_tts` (or `local_sapi` offline on Windows) |
+| **5** | **AI Evaluation & Reports** (`apps.evaluations`) | Async post-interview evaluation, role-specific deterministic scoring rubrics, transcript-evidence extraction, executive feedback, prioritized study plans, rubric-separated charts | PostgreSQL + Ollama |
+| **6** | **Company Placement Simulator** (`apps.placements`) | Configurable multi-round drives (aptitude, technical, coding submission UI, linked Phase 3–5 interviews), eligibility rules, accelerated/multi-day schedules, final report | PostgreSQL (+ Ollama for interview/subjective rounds) |
+| **7** | **Intelligent Proctoring** (`apps.proctoring`) | Informed opt-in consent, browser tab/fullscreen telemetry, local MediaPipe `FaceLandmarker` monitoring, non-biometric audio level activity, human review & appeals (`/admin/proctoring`) | Camera & Microphone (when policy requires); raw video never uploaded |
+| **8** | **Admin, SaaS & Production Prep** (`apps.saas`) | RBAC (`candidate`, `moderator`, `admin`, `super_admin`, `institution_admin`), user suspension & token revocation, monthly plan quotas (`free`, `pro`, `premium`), HMAC webhook billing adapter, `AIUsageLog`, Recharts analytics, correlation-ID PII-scrubbed logs, `pg_dump`/`pg_restore` verification | PostgreSQL (`pg_dump`/`pg_restore`); Payment/SMTP/Sentry disabled by default |
 
----
+## 5. Architecture Overview
 
-## Installation & Environment Setup
+InterviewX AI runs as a modular monolith:
+- **Frontend** (`frontend/`): Next.js 15 App Router, TypeScript, Tailwind CSS, shadcn/ui, Axios with automatic refresh-cookie interceptor, Recharts analytics, and MediaPipe Vision (`frontend/public/mediapipe/`).
+- **Backend** (`backend/`): Django 5.2 + Django REST Framework + Channels + Daphne ASGI (`config.asgi:application`) serving REST (`/api/v1/*`) and WebSockets (`/ws/interviews/*`, `/ws/proctoring/*`).
+- **Database**: PostgreSQL 18 (`interviewx_db`).
+- **AI & Speech**: Local Ollama (`127.0.0.1:11434`), local Whisper/Vosk STT, and Edge TTS / Windows SAPI TTS.
 
-1. **Copy environment templates** (never commit real `.env` files):
-   - Copy `backend/.env.example` to `backend/.env` and set `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`.
-   - Copy `frontend/.env.example` to `frontend/.env.local`.
+See [Architecture Overview](docs/architecture.md) and [SaaS Architecture](docs/saas-architecture.md).
 
-2. **Database Setup (PostgreSQL 18)**:
-   ```sql
-   CREATE USER interviewx_user WITH PASSWORD 'your_strong_password';
-   ALTER USER interviewx_user CREATEDB;
-   CREATE DATABASE interviewx_db OWNER interviewx_user;
-   ```
+## 6. Technology Stack
 
-3. **Backend Setup**:
-   ```bash
-   cd backend
-   python -m venv .venv
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-   .\.venv\Scripts\python.exe manage.py migrate
-   ```
+- **Frontend**: Next.js `15.5.x`, React `19.x`, TypeScript `5.x`, Tailwind CSS, React Hook Form, Zod, TanStack Query, Axios, Recharts, Lucide React, Sonner, `@mediapipe/tasks-vision`
+- **Backend**: Python `3.12+` (verified on `3.15.2`; `3.13` in Docker), Django `5.2 LTS`, DRF, Channels + Daphne, Simple JWT, `drf-spectacular`, PyMuPDF, `python-docx`, `httpx`, `edge-tts`, `vosk`, `pywhispercpp`
+- **Database**: PostgreSQL `18` (`psycopg 3`)
+- **AI**: Ollama (`qwen3:4b`)
+- **Testing**: `pytest`, `pytest-django`, `pytest-cov`, Vitest, React Testing Library, Playwright
 
-4. **Frontend Setup**:
-   ```bash
-   cd frontend
-   npm install
-   ```
+## 7. System Requirements
 
----
+- **OS**: Windows 10/11 (natively verified), macOS, or Linux
+- **RAM**: 8 GB minimum; 16 GB+ recommended for smooth concurrent Ollama + Whisper + Chromium execution
+- **Disk**: >= 10 GB free (dependencies + ~2.5 GB Ollama `qwen3:4b` weights)
+- **Software**: Python `3.12+`, Node.js `20+`, PostgreSQL `18` (or Docker), Ollama (`https://ollama.com/`)
 
-## Running Locally
-
-- **Backend (`http://127.0.0.1:8000` — HTTP + WebSockets via Daphne ASGI)**:
-  ```bash
-  cd backend
-  .\.venv\Scripts\daphne.exe -b 127.0.0.1 -p 8000 config.asgi:application
-  ```
-  > Or `manage.py runserver 127.0.0.1:8000` (runs Daphne ASGI automatically when `"daphne"` is in `INSTALLED_APPS`).
-
-- **Frontend (`http://127.0.0.1:3000`)**:
-  ```bash
-  cd frontend
-  npm.cmd run dev -- -H 127.0.0.1 -p 3000
-  ```
-
----
-
-## Testing Commands
+## 8. Windows Quick Start
 
 ```powershell
-# Backend tests (pytest + coverage)
+powershell -ExecutionPolicy Bypass -File .\scripts\check-requirements.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+# Edit backend/.env -> set POSTGRES_PASSWORD to match your local PostgreSQL user, then migrate if prompted
+powershell -ExecutionPolicy Bypass -File .\scripts\start-windows.ps1
+```
+Full guide: [Windows Setup](docs/windows-setup.md).
+
+## 9. macOS Quick Start
+
+```bash
+chmod +x scripts/*.sh
+./scripts/setup-macos.sh
+./scripts/start-macos.sh
+```
+Full guide: [macOS Setup](docs/macos-setup.md).
+
+## 10. Linux Quick Start
+
+```bash
+chmod +x scripts/*.sh
+./scripts/setup-linux.sh
+./scripts/start-linux.sh
+```
+Full guide: [Linux Setup](docs/linux-setup.md).
+
+## 11. Docker Quick Start
+
+Ensure Ollama is running on your host (`ollama serve` and `ollama pull qwen3:4b`):
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
+# Update DJANGO_SECRET_KEY and POSTGRES_PASSWORD in backend/.env
+docker compose --env-file backend/.env up --build -d
+```
+Full guide: [Docker Setup](docs/docker-setup.md). Production Compose + Nginx TLS template lives under `deploy/`.
+
+## 12. Manual Installation
+
+Step-by-step manual instructions for both installation methods are documented in [Installation Guide](docs/installation.md).
+
+## 13. AI Model Setup
+
+Install Ollama from [https://ollama.com/](https://ollama.com/) and pull the default Apache-2.0 model:
+```bash
+ollama pull qwen3:4b
+ollama list
+```
+See [AI Setup Guide](docs/ai-setup.md) for RAM/CPU guidance, latency benchmarks, model switching, and offline `AI_PROVIDER=disabled` testing.
+
+## 14. Database Setup
+
+Supports either a local PostgreSQL 18 instance or Docker Compose PostgreSQL (`pg_local_data` volume):
+```sql
+CREATE USER interviewx_user WITH PASSWORD 'replace-with-strong-password';
+ALTER USER interviewx_user CREATEDB;
+CREATE DATABASE interviewx_db OWNER interviewx_user;
+```
+Backup & isolated restore verification script:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\backup_postgres.ps1 -VerifyIsolatedRestore
+```
+See [Database Schema](docs/database.md) and [Backup & Recovery](docs/backup-recovery.md).
+
+## 15. Environment Configuration
+
+- Backend template: [backend/.env.example](backend/.env.example) → copy to `backend/.env`
+- Frontend template: [frontend/.env.example](frontend/.env.example) → copy to `frontend/.env.local`
+- Keep `DJANGO_ENV=development` locally and set `DJANGO_ENV=production`, `DJANGO_DEBUG=False`, HTTPS cookies, and explicit hosts before public deployment. Never commit real `.env` files.
+
+## 16. Starting the Application
+
+- Windows: `.\scripts\start-windows.ps1` / `.\scripts\stop-windows.ps1`
+- macOS / Linux: `./scripts/start-macos.sh` / `./scripts/start-linux.sh`
+- Manual backend (ASGI required for WebSockets): `cd backend && daphne -b 127.0.0.1 -p 8000 config.asgi:application`
+- Manual frontend: `cd frontend && npm run dev -- -H 127.0.0.1 -p 3000`
+
+Optional Super Admin promotion after registering your user normally via UI/API:
+```bash
 cd backend
-.\.venv\Scripts\python.exe -m pytest --cov=apps --cov-report=term-missing
-
-# Frontend typecheck, Vitest, and production build
-cd frontend
-npm.cmd run typecheck
-npm.cmd test
-npm.cmd run build
-
-# End-to-End Playwright tests (requires backend on :8000 and frontend on :3000)
-cd frontend
-npm.cmd run test:e2e
+python manage.py promote_super_admin --email you@example.com --confirm
 ```
 
----
+## 17. Local URLs
 
-## Documentation
+- **Frontend App**: `http://localhost:3000`
+- **Backend API Base**: `http://localhost:8000/api/v1`
+- **Health Probes**: `http://localhost:8000/api/v1/health/live/`, `/api/v1/health/ready/`
+- **Interactive API Docs (when `ENABLE_API_DOCS=True`)**: `http://localhost:8000/api/v1/docs/`
 
-- [Architecture Overview](docs/architecture.md)
-- [API Reference](docs/api.md)
-- [Database Schema](docs/database.md)
-- [Resume Intelligence & AI Setup](docs/resumes.md)
-- [Dynamic AI Interview Engine](docs/interviews.md)
-- [Real-Time Voice & Speech Guide](docs/voice.md)
-- [AI Evaluation & Scoring Guide](docs/evaluations.md)
-- [Company Placement Simulator Guide](docs/placements.md)
-- [Company Template Source Policy](docs/company-template-source-policy.md)
-- [OS-Specific Setup Guide](docs/setup.md)
-- [Phase 7 Proctoring & Privacy Policy](docs/proctoring.md)
-- [Browser & Hardware Limitations](docs/browser-limitations.md)
-- [Phase 8 SaaS & Admin Architecture](docs/saas-architecture.md)
-- [Production Deployment Guide](docs/deployment.md)
-- [PostgreSQL Backup & Recovery](docs/backup-recovery.md)
-- [Security Audit Summary](docs/security-audit.md)
+## 18. API Documentation
+
+- Live Swagger UI: `http://localhost:8000/api/v1/docs/` (`http://localhost:8000/api/v1/schema/`)
+- Written reference across Phases 1–8: [API Reference](docs/api.md)
+
+## 19. Testing
+
+```powershell
+# Backend (requires PostgreSQL test DB permissions)
+cd backend
+.\.venv\Scripts\pytest.exe -q --cov=apps
+
+# Frontend typecheck, unit tests, lint, production build
+cd frontend
+npx tsc --noEmit
+npx vitest run
+npm run lint
+npm run build
+
+# Playwright End-to-End (requires running backend :8000 and frontend :3000)
+cd frontend
+npm run test:e2e
+```
+
+## 20. Troubleshooting
+
+See [Troubleshooting Guide](docs/troubleshooting.md) and [Browser & Hardware Limitations](docs/browser-limitations.md).
+
+## 21. Privacy and Security
+
+- Candidate resumes (`backend/private_storage/resumes/`), backups (`backend/private_storage/backups/`), and error logs stay out of public paths and scrub secrets/emails.
+- MediaPipe face monitoring runs strictly inside your browser without storing raw video frames.
+- **Internet Notice**: Default `edge_tts` sends question text online to Microsoft Edge speech servers; switch `VOICE_TTS_PROVIDER=local_sapi` (Windows) or `disabled` for strictly offline mode.
+- Read [Privacy Policy & Local Behavior](docs/privacy.md), [Security Overview](docs/security.md), and [SECURITY.md](SECURITY.md).
+
+## 22. Known Limitations
+
+- **CPU AI Latency**: Running `qwen3:4b` + Whisper on CPU-only hosts slows concurrent multi-user sessions (~1.35s for compact JSON; longer for multi-turn evaluation). GPU acceleration is recommended for concurrent traffic.
+- **Coding Assessment Sandbox**: Coding submissions save source code and inspect syntax safely, marking execution `"execution_unavailable"` unless an external isolated sandbox runner is wired.
+- **Payments, SMTP & Sentry**: Disabled by default (`PAYMENT_PROVIDER=disabled`, `EMAIL_PROVIDER_ENABLED=False`, empty `SENTRY_DSN`); paid upgrades cleanly refuse processing until configured.
+- **Upstream npm Advisories**: `next@15.x` (`postcss`) and `zod@3.x` report upstream `npm audit` advisories requiring breaking major version upgrades (`next@16`, `zod@4`).
+- **Docker Verification**: Docker Compose templates were verified statically and follow standard specs, but Docker was not installed on the original Windows build host.
+
+## 23. Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## 24. License
+
+Licensed under the **MIT License** — see [LICENSE](LICENSE).
+
+## 25. Third-Party Notices & Attributions
+
+All third-party libraries, bundled browser MediaPipe Apache-2.0 assets, runtime Ollama `qwen3:4b` Apache-2.0 model terms, and **PyMuPDF AGPL-3.0 / Artifex dual-licensing** disclosures are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
