@@ -147,8 +147,8 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     const sessionId = page.url().split("/interviews/")[1];
 
     await expect(page.getByText("Question 1 of 4")).toBeVisible({ timeout: 60000 });
+    await expect(page.getByTestId("active-ai-question")).toBeVisible({ timeout: 60000 });
     await expect(page.getByText("Current Question")).toBeVisible();
-    await expect(page.getByTestId("active-ai-question")).toBeVisible();
 
     // Ensure active studio hides navbar, Conversation History, scores, and <think> tags
     await expect(page.getByTestId("active-interview-studio")).toBeVisible();

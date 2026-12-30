@@ -25,7 +25,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       <AuthProvider>
         {children}
         <Toaster
-          position="bottom-right"
+          position="top-center"
+          duration={3500}
           richColors
           theme="dark"
           toastOptions={{

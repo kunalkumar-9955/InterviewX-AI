@@ -74,6 +74,14 @@ export function AssessmentRunner({
   const [isSaving, setIsSaving] = useState(false);
   const autoSubmittedRef = useRef(false);
   const submissionIdRef = useRef(`sub-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  const pendingSavePromisesRef = useRef<Set<Promise<void>>>(new Set());
+
+  const handleConfirmSubmit = useCallback(async () => {
+    if (pendingSavePromisesRef.current.size > 0) {
+      await Promise.allSettled(Array.from(pendingSavePromisesRef.current));
+    }
+    await onSubmitRound(submissionIdRef.current);
+  }, [onSubmitRound]);
 
   useEffect(() => {
     setRemainingSeconds(initialRemainingSeconds);
@@ -88,7 +96,7 @@ export function AssessmentRunner({
           clearInterval(timer);
           if (!autoSubmittedRef.current) {
             autoSubmittedRef.current = true;
-            void onSubmitRound(submissionIdRef.current);
+            void handleConfirmSubmit();
           }
           return 0;
         }
@@ -96,7 +104,7 @@ export function AssessmentRunner({
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [onSubmitRound, remainingSeconds]);
+  }, [handleConfirmSubmit, remainingSeconds]);
 
   const currentItem = items[currentIdx];
 
@@ -108,10 +116,15 @@ export function AssessmentRunner({
         setReviewMap((prev) => ({ ...prev, [questionId]: nextMark }));
       }
       setIsSaving(true);
+      const savePromise = Promise.resolve(onSaveAnswer(questionId, nextVal, nextMark));
+      pendingSavePromisesRef.current.add(savePromise);
       try {
-        await onSaveAnswer(questionId, nextVal, nextMark);
+        await savePromise;
       } finally {
-        setIsSaving(false);
+        pendingSavePromisesRef.current.delete(savePromise);
+        if (pendingSavePromisesRef.current.size === 0) {
+          setIsSaving(false);
+        }
       }
     },
     [onSaveAnswer, reviewMap]
@@ -189,8 +202,8 @@ export function AssessmentRunner({
             <Button
               type="button"
               size="sm"
-              disabled={isSubmitting}
-              onClick={() => void onSubmitRound(submissionIdRef.current)}
+              disabled={isSubmitting || isSaving}
+              onClick={() => void handleConfirmSubmit()}
             >
               {isSubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
               Confirm Submission
