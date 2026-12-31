@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 import json
+import logging
 import re
 import threading
 import time
@@ -8,6 +9,8 @@ from typing import Any
 import httpx
 import jsonschema
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 EMAIL_REDACT_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 PHONE_REDACT_RE = re.compile(
@@ -71,7 +74,9 @@ SYSTEM_PROMPT = (
     "missing_or_unclear_info (array of strings), project_presentation_quality (string), "
     "experience_relevance (string), education_summary (string), "
     "improvement_suggestions (array of strings), recommended_technical_topics (array of strings), "
-    "potential_interview_areas (array of strings)."
+    "potential_interview_areas (array of strings). "
+    "Keep each narrative field concise (1-3 sentences) and each list concise (3-6 focused items) "
+    "so the entire JSON object completes cleanly without truncation."
 )
 
 
@@ -111,18 +116,49 @@ def build_sanitized_ai_payload(
     }
 
 
+def _extract_json_text(raw: str) -> str:
+    """Strip reasoning tags and optional markdown fences to locate a candidate JSON object."""
+    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.I | re.S).strip()
+    if "<think>" in text.lower():
+        # Unclosed reasoning block: drop everything before the first '{' only if present
+        brace_idx = text.find("{")
+        if brace_idx == -1:
+            return ""
+        text = text[brace_idx:].strip()
+
+    fenced_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text, flags=re.I)
+    if fenced_match:
+        return fenced_match.group(1).strip()
+
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I | re.S).strip()
+
+    return text
+
+
 def validate_json_against_schema(payload: Any, schema: dict[str, Any]) -> dict[str, Any]:
     """Parse (if string) and strictly validate AI output against the given JSON schema."""
     parsed = payload
     if isinstance(payload, str):
-        # Strip any accidental <think>...</think> reasoning block defensively before parsing JSON
-        text = re.sub(r"<think>.*?</think>", "", payload, flags=re.I | re.S).strip()
-        if text.startswith("```"):
-            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I | re.S).strip()
+        text = _extract_json_text(payload)
+        if not text:
+            raise AIResponseValidationError("AI provider returned an empty response.")
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError as exc:
-            raise AIResponseValidationError("AI provider returned invalid JSON.") from exc
+            # Allow a complete JSON object surrounded by stray prose, without repairing broken JSON.
+            brace_idx = text.find("{")
+            if brace_idx >= 0:
+                try:
+                    candidate, _ = json.JSONDecoder().raw_decode(text, idx=brace_idx)
+                    if isinstance(candidate, dict):
+                        parsed = candidate
+                    else:
+                        raise AIResponseValidationError("AI provider returned invalid JSON.") from exc
+                except json.JSONDecodeError:
+                    raise AIResponseValidationError("AI provider returned invalid JSON.") from exc
+            else:
+                raise AIResponseValidationError("AI provider returned invalid JSON.") from exc
 
     if not isinstance(parsed, dict):
         raise AIResponseValidationError("AI provider response must be a JSON object.")
@@ -218,7 +254,9 @@ def _infer_num_predict(json_schema: dict[str, Any]) -> int:
         return 260
     if "next_question" in req:
         return 480
-    return 800
+    if "improvement_suggestions" in req and "potential_interview_areas" in req:
+        return 2048
+    return 1024
 
 
 class OllamaAIProvider(BaseAIProvider):
@@ -299,91 +337,162 @@ class OllamaAIProvider(BaseAIProvider):
         json_schema: dict[str, Any],
         temperature: float = 0.2,
         max_tokens: int | None = None,
+        max_retries: int = 1,
     ) -> dict[str, Any]:
         if not _is_recently_warm(self.base_url, self.model_name):
             available, reason = self.is_available()
             if not available:
                 raise AIProviderUnavailableError(reason)
 
-        request_body = {
-            "model": self.model_name,
-            "stream": False,
-            "think": self.think,
-            "keep_alive": self.keep_alive,
-            "format": json_schema,
-            "options": {
-                "temperature": temperature,
-                "num_predict": max_tokens if max_tokens is not None else _infer_num_predict(json_schema),
-            },
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        }
-
+        base_num_predict = (
+            max_tokens if max_tokens is not None else _infer_num_predict(json_schema)
+        )
+        current_num_predict = base_num_predict
+        current_temp = temperature
+        current_system = system_prompt
+        total_attempts = max(1, 1 + max(0, max_retries))
         started_at = time.monotonic()
         prompt_chars = len(system_prompt or "") + len(user_prompt or "")
-        body: dict[str, Any] = {}
-        raw_content = ""
-        try:
-            with httpx.Client(timeout=float(self.timeout_seconds)) as client:
-                resp = client.post(f"{self.base_url}/api/chat", json=request_body)
-                resp.raise_for_status()
-                body = resp.json()
-        except httpx.TimeoutException as exc:
-            _clear_ollama_warm(self.base_url, self.model_name)
-            _safe_record_ai_usage(
-                provider_name=self.provider_name,
-                model_name=self.model_name,
-                duration_ms=int((time.monotonic() - started_at) * 1000),
-                status="timeout",
-                prompt_chars=prompt_chars,
-                failure_reason="Local AI model request timed out.",
-            )
-            raise AIProviderUnavailableError("Local AI model request timed out.") from exc
-        except Exception as exc:
-            _clear_ollama_warm(self.base_url, self.model_name)
-            _safe_record_ai_usage(
-                provider_name=self.provider_name,
-                model_name=self.model_name,
-                duration_ms=int((time.monotonic() - started_at) * 1000),
-                status="failed",
-                prompt_chars=prompt_chars,
-                failure_reason=type(exc).__name__,
-            )
-            raise AIProviderUnavailableError("Unable to complete local AI request.") from exc
+        last_exc: Exception | None = None
+        last_input_tokens: int | None = None
+        last_output_tokens: int | None = None
+        last_response_chars = 0
 
-        _mark_ollama_warm(self.base_url, self.model_name)
-        raw_content = (body.get("message") or {}).get("content", "")
-        input_tokens = body.get("prompt_eval_count")
-        output_tokens = body.get("eval_count")
-        duration_ms = int((time.monotonic() - started_at) * 1000)
-        try:
-            parsed = validate_json_against_schema(raw_content, json_schema)
-        except Exception as exc:
+        for attempt in range(1, total_attempts + 1):
+            request_body = {
+                "model": self.model_name,
+                "stream": False,
+                "think": self.think,
+                "keep_alive": self.keep_alive,
+                "format": json_schema,
+                "options": {
+                    "temperature": current_temp,
+                    "num_predict": current_num_predict,
+                },
+                "messages": [
+                    {"role": "system", "content": current_system},
+                    {"role": "user", "content": user_prompt},
+                ],
+            }
+
+            body: dict[str, Any] = {}
+            raw_content = ""
+            try:
+                with httpx.Client(timeout=float(self.timeout_seconds)) as client:
+                    resp = client.post(f"{self.base_url}/api/chat", json=request_body)
+                    resp.raise_for_status()
+                    body = resp.json()
+            except httpx.TimeoutException as exc:
+                _clear_ollama_warm(self.base_url, self.model_name)
+                logger.warning(
+                    "Ollama request timed out (model=%s attempt=%d/%d duration_ms=%d)",
+                    self.model_name,
+                    attempt,
+                    total_attempts,
+                    int((time.monotonic() - started_at) * 1000),
+                )
+                _safe_record_ai_usage(
+                    provider_name=self.provider_name,
+                    model_name=self.model_name,
+                    duration_ms=int((time.monotonic() - started_at) * 1000),
+                    status="timeout",
+                    prompt_chars=prompt_chars,
+                    failure_reason="Local AI model request timed out.",
+                )
+                raise AIProviderUnavailableError("Local AI model request timed out.") from exc
+            except Exception as exc:
+                _clear_ollama_warm(self.base_url, self.model_name)
+                logger.warning(
+                    "Ollama request failed (model=%s attempt=%d/%d error_type=%s duration_ms=%d)",
+                    self.model_name,
+                    attempt,
+                    total_attempts,
+                    type(exc).__name__,
+                    int((time.monotonic() - started_at) * 1000),
+                )
+                _safe_record_ai_usage(
+                    provider_name=self.provider_name,
+                    model_name=self.model_name,
+                    duration_ms=int((time.monotonic() - started_at) * 1000),
+                    status="failed",
+                    prompt_chars=prompt_chars,
+                    failure_reason=type(exc).__name__,
+                )
+                raise AIProviderUnavailableError("Unable to complete local AI request.") from exc
+
+            _mark_ollama_warm(self.base_url, self.model_name)
+            raw_content = (body.get("message") or {}).get("content", "") or ""
+            done_reason = str(body.get("done_reason") or "")
+            input_tokens = body.get("prompt_eval_count")
+            output_tokens = body.get("eval_count")
+            last_input_tokens = int(input_tokens) if isinstance(input_tokens, int) else None
+            last_output_tokens = int(output_tokens) if isinstance(output_tokens, int) else None
+            last_response_chars = len(raw_content)
+            duration_ms = int((time.monotonic() - started_at) * 1000)
+
+            try:
+                if done_reason == "length":
+                    raise AIResponseValidationError(
+                        "AI provider response was truncated before completing valid JSON."
+                    )
+                parsed = validate_json_against_schema(raw_content, json_schema)
+            except AIResponseValidationError as exc:
+                last_exc = exc
+                logger.warning(
+                    "Ollama response validation failed (model=%s attempt=%d/%d done_reason=%s "
+                    "in_tokens=%s out_tokens=%s num_predict=%d response_chars=%d error=%s)",
+                    self.model_name,
+                    attempt,
+                    total_attempts,
+                    done_reason or "unknown",
+                    last_input_tokens,
+                    last_output_tokens,
+                    current_num_predict,
+                    last_response_chars,
+                    type(exc).__name__,
+                )
+                if attempt < total_attempts:
+                    current_temp = 0.0
+                    if done_reason == "length":
+                        current_num_predict = min(int(current_num_predict * 1.5), 4096)
+                        current_system = (
+                            f"{system_prompt}\n"
+                            "IMPORTANT: Your previous response was truncated. Keep every field concise "
+                            "and return one complete, valid JSON object."
+                        )
+                    else:
+                        current_system = (
+                            f"{system_prompt}\n"
+                            "IMPORTANT: Return ONLY a single complete, valid JSON object matching the "
+                            "required schema with no extra text."
+                        )
+                    continue
+                _safe_record_ai_usage(
+                    provider_name=self.provider_name,
+                    model_name=self.model_name,
+                    duration_ms=duration_ms,
+                    status="failed",
+                    input_tokens=last_input_tokens,
+                    output_tokens=last_output_tokens,
+                    prompt_chars=prompt_chars,
+                    response_chars=last_response_chars,
+                    failure_reason=type(exc).__name__,
+                )
+                raise
+
             _safe_record_ai_usage(
                 provider_name=self.provider_name,
                 model_name=self.model_name,
                 duration_ms=duration_ms,
-                status="failed",
-                input_tokens=int(input_tokens) if isinstance(input_tokens, int) else None,
-                output_tokens=int(output_tokens) if isinstance(output_tokens, int) else None,
+                status="success",
+                input_tokens=last_input_tokens,
+                output_tokens=last_output_tokens,
                 prompt_chars=prompt_chars,
-                response_chars=len(raw_content),
-                failure_reason=type(exc).__name__,
+                response_chars=last_response_chars,
             )
-            raise
-        _safe_record_ai_usage(
-            provider_name=self.provider_name,
-            model_name=self.model_name,
-            duration_ms=duration_ms,
-            status="success",
-            input_tokens=int(input_tokens) if isinstance(input_tokens, int) else None,
-            output_tokens=int(output_tokens) if isinstance(output_tokens, int) else None,
-            prompt_chars=prompt_chars,
-            response_chars=len(raw_content),
-        )
-        return parsed
+            return parsed
+
+        raise last_exc or AIResponseValidationError("AI provider returned invalid JSON.")
 
     def analyze_resume(self, sanitized_payload: dict[str, Any]) -> dict[str, Any]:
         user_prompt = (
@@ -398,6 +507,8 @@ class OllamaAIProvider(BaseAIProvider):
             user_prompt=user_prompt,
             json_schema=RESUME_ANALYSIS_JSON_SCHEMA,
             temperature=0.1,
+            max_tokens=2048,
+            max_retries=1,
         )
 
 

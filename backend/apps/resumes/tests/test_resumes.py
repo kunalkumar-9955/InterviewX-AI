@@ -413,6 +413,103 @@ class TestResumeUploadExtractionAndAnalysis:
         assert captured_requests[0]["model"] == "qwen3:4b"
         assert captured_requests[0]["think"] is False
         assert captured_requests[0]["format"] == RESUME_ANALYSIS_JSON_SCHEMA
+        assert captured_requests[0]["options"]["num_predict"] == 2048
+
+    def test_ollama_provider_retries_on_truncated_json_and_handles_empty_and_timeout(self):
+        import httpx
+
+        valid_json = (
+            '{"summary":"Concise summary","technical_skill_analysis":"Solid Python skills",'
+            '"strengths":["Python"],"missing_or_unclear_info":[],'
+            '"project_presentation_quality":"Clear","experience_relevance":"Relevant",'
+            '"education_summary":"B.Tech CS","improvement_suggestions":["Add metrics"],'
+            '"recommended_technical_topics":["SQL"],"potential_interview_areas":["APIs"]}'
+        )
+
+        # 1. Markdown fence & brief explanatory prose around valid JSON still validates strictly
+        wrapped = f"Here is the analysis:\n```json\n{valid_json}\n```\nHope this helps."
+        assert validate_ai_analysis_payload(wrapped)["summary"] == "Concise summary"
+
+        # 2. Empty response fails explicitly
+        with pytest.raises(AIResponseValidationError, match="empty"):
+            validate_ai_analysis_payload("   ")
+
+        # 3. Truncated first attempt (done_reason='length') retries with larger num_predict & succeeds
+        captured: list[dict] = []
+        responses = [
+            {"done_reason": "length", "eval_count": 2048, "message": {"content": '{"summary":"cut'}},
+            {"done_reason": "stop", "eval_count": 420, "message": {"content": valid_json}},
+        ]
+
+        class _FakeResp:
+            def __init__(self, data: dict):
+                self._data = data
+
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict:
+                return self._data
+
+        class _RetryClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def get(self, url: str):
+                return _FakeResp({"models": [{"name": "qwen3:4b"}]})
+
+            def post(self, url: str, json: dict):
+                captured.append(json)
+                return _FakeResp(responses[len(captured) - 1])
+
+        with patch("apps.resumes.services.ai_provider.httpx.Client", _RetryClient):
+            provider = OllamaAIProvider(
+                base_url="http://127.0.0.1:11434", model_name="qwen3:4b", think=False
+            )
+            result = provider.analyze_resume(
+                {"structured_facts": {}, "sanitized_resume_text": "Python engineer"}
+            )
+        assert result["summary"] == "Concise summary"
+        assert len(captured) == 2
+        assert captured[0]["options"]["num_predict"] == 2048
+        assert captured[1]["options"]["num_predict"] == 3072
+        assert captured[1]["options"]["temperature"] == 0.0
+
+        # 4. Persistent truncated JSON raises AIResponseValidationError (never accepted silently)
+        class _AlwaysTruncatedClient(_RetryClient):
+            def post(self, url: str, json: dict):
+                return _FakeResp(
+                    {"done_reason": "length", "eval_count": 2048, "message": {"content": '{"summary":"cut'}}
+                )
+
+        with patch("apps.resumes.services.ai_provider.httpx.Client", _AlwaysTruncatedClient):
+            provider = OllamaAIProvider(
+                base_url="http://127.0.0.1:11434", model_name="qwen3:4b", think=False
+            )
+            with pytest.raises(AIResponseValidationError, match="truncated"):
+                provider.analyze_resume(
+                    {"structured_facts": {}, "sanitized_resume_text": "Python engineer"}
+                )
+
+        # 5. Timeout raises AIProviderUnavailableError gracefully
+        class _TimeoutClient(_RetryClient):
+            def post(self, url: str, json: dict):
+                raise httpx.ReadTimeout("timed out")
+
+        with patch("apps.resumes.services.ai_provider.httpx.Client", _TimeoutClient):
+            provider = OllamaAIProvider(
+                base_url="http://127.0.0.1:11434", model_name="qwen3:4b", think=False
+            )
+            with pytest.raises(AIProviderUnavailableError, match="timed out"):
+                provider.analyze_resume(
+                    {"structured_facts": {}, "sanitized_resume_text": "Python engineer"}
+                )
 
     def test_ollama_provider_unavailable_when_model_missing(self):
         class _FakeResponse:
