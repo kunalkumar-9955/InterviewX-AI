@@ -26,6 +26,7 @@ import {
 } from "@/components/resumes/status-badges";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/hooks/use-auth";
 import { extractApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { resumeService } from "@/services/resume.service";
@@ -36,6 +37,7 @@ type DetailTab = "profile" | "analysis" | "source";
 export default function ResumeDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const resumeId = params?.id;
 
   const [resume, setResume] = useState<ResumeDetail | null>(null);
@@ -61,8 +63,9 @@ export default function ResumeDetailPage() {
   }, [resumeId]);
 
   useEffect(() => {
+    if (isAuthLoading || !isAuthenticated) return;
     void loadResume();
-  }, [loadResume]);
+  }, [isAuthLoading, isAuthenticated, loadResume]);
 
   async function handleSaveProfile(payload: UpdateExtractedProfilePayload) {
     if (!resumeId) {
@@ -108,7 +111,7 @@ export default function ResumeDetailPage() {
       <AppShell>
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <Button asChild variant="ghost" size="sm" className="text-slate-300">
+            <Button asChild variant="ghost" size="sm">
               <Link href="/resumes">
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back to Resumes
@@ -117,44 +120,44 @@ export default function ResumeDetailPage() {
           </div>
 
           {isLoading ? (
-            <div className="flex items-center gap-2 py-12 text-sm text-slate-400">
-              <Loader2 className="h-5 w-5 animate-spin text-sky-400" aria-hidden="true" />
+            <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
               Loading resume intelligence details...
             </div>
           ) : errorMessage || !resume ? (
-            <Card className="bg-slate-900/60">
+            <Card>
               <CardContent className="p-6">
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200"
+                  className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
                   <span>{errorMessage || "Resume not found."}</span>
                 </div>
               </CardContent>
             </Card>
           ) : (
             <>
-              <section className="flex flex-col gap-4 rounded-xl border border-slate-800/90 bg-slate-900/60 p-6 sm:flex-row sm:items-center sm:justify-between">
+              <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <ProcessingStatusBadge status={resume.processing_status} />
                     <AnalysisStatusBadge status={resume.analysis_status} />
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                      <ShieldCheck className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <ShieldCheck className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                       Private Storage
                     </span>
                   </div>
-                  <h1 className="truncate text-2xl font-semibold tracking-tight text-slate-50">
+                  <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground">
                     {resume.original_filename}
                   </h1>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-muted-foreground">
                     {resume.file_type.toUpperCase()} &bull; {formatFileSize(resume.file_size)}
                     {resume.page_count ? ` • ${resume.page_count} page(s)` : ""}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -186,11 +189,11 @@ export default function ResumeDetailPage() {
                   aria-label="Confirm resume deletion"
                   className="flex flex-col gap-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <p className="text-sm text-red-200">
+                  <p className="text-sm text-red-700 dark:text-red-200">
                     Are you sure you want to delete <strong>{resume.original_filename}</strong>?
                     This removes the stored file and all extracted data permanently.
                   </p>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex shrink-0 items-center gap-2">
                     <Button
                       type="button"
                       variant="outline"
@@ -216,22 +219,22 @@ export default function ResumeDetailPage() {
               {resume.extraction_error ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200"
+                  className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200"
                 >
                   <AlertTriangle
-                    className="mt-0.5 h-5 w-5 shrink-0 text-amber-400"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
                     aria-hidden="true"
                   />
                   <div>
                     <p className="font-medium">
                       {resume.requires_ocr ? "OCR Required" : "Extraction Error"}
                     </p>
-                    <p className="mt-0.5 text-xs text-amber-100/80">{resume.extraction_error}</p>
+                    <p className="mt-0.5 text-xs opacity-90">{resume.extraction_error}</p>
                   </div>
                 </div>
               ) : null}
 
-              <div role="tablist" aria-label="Resume intelligence sections" className="flex gap-2 border-b border-slate-800 pb-2">
+              <div role="tablist" aria-label="Resume intelligence sections" className="flex gap-2 border-b border-border pb-2">
                 {(
                   [
                     ["profile", "Extracted Profile"],
@@ -248,8 +251,8 @@ export default function ResumeDetailPage() {
                     className={cn(
                       "rounded-md px-3.5 py-2 text-sm font-medium transition-colors",
                       activeTab === tabId
-                        ? "bg-slate-800 text-slate-100"
-                        : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                        ? "bg-secondary text-foreground"
+                        : "text-muted-foreground hover:bg-accent hover:text-foreground"
                     )}
                   >
                     {label}
@@ -264,8 +267,8 @@ export default function ResumeDetailPage() {
                     onSave={handleSaveProfile}
                   />
                 ) : (
-                  <Card className="bg-slate-900/60">
-                    <CardContent className="p-6 text-sm text-slate-400">
+                  <Card>
+                    <CardContent className="p-6 text-sm text-muted-foreground">
                       No extracted profile is available because text extraction did not complete.
                     </CardContent>
                   </Card>
@@ -281,10 +284,10 @@ export default function ResumeDetailPage() {
               ) : null}
 
               {activeTab === "source" ? (
-                <Card className="bg-slate-900/60">
+                <Card>
                   <CardHeader>
                     <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                      <FileText className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                       <CardTitle>Extracted Source Text</CardTitle>
                     </div>
                     <CardDescription>
@@ -294,11 +297,11 @@ export default function ResumeDetailPage() {
                   </CardHeader>
                   <CardContent>
                     {resume.raw_extracted_text ? (
-                      <pre className="max-h-[480px] overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950/80 p-4 text-xs leading-relaxed text-slate-300">
+                      <pre className="max-h-[480px] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-4 text-xs leading-relaxed text-foreground">
                         {resume.raw_extracted_text}
                       </pre>
                     ) : (
-                      <p className="text-sm text-slate-400">
+                      <p className="text-sm text-muted-foreground">
                         No extracted text available for this document.
                       </p>
                     )}

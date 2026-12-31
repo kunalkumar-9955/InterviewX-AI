@@ -19,30 +19,30 @@ export function PlacementHistoryPanel({
   return (
     <div className="space-y-5" data-testid="placement-history-panel">
       <div className="grid gap-3 sm:grid-cols-4">
-        <Card className="bg-slate-900/60">
+        <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-slate-400">Total Drives</p>
-            <p className="mt-1 text-2xl font-bold text-slate-100">{summary.total_drives}</p>
+            <p className="text-xs text-muted-foreground">Total Drives</p>
+            <p className="mt-1 text-2xl font-bold text-foreground">{summary.total_drives}</p>
           </CardContent>
         </Card>
-        <Card className="bg-slate-900/60">
+        <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-slate-400">Completed Drives</p>
-            <p className="mt-1 text-2xl font-bold text-slate-100">{summary.completed_drives}</p>
+            <p className="text-xs text-muted-foreground">Completed Drives</p>
+            <p className="mt-1 text-2xl font-bold text-foreground">{summary.completed_drives}</p>
           </CardContent>
         </Card>
-        <Card className="bg-slate-900/60">
+        <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-slate-400">Simulated Selections</p>
-            <p className="mt-1 text-2xl font-bold text-emerald-400">
+            <p className="text-xs text-muted-foreground">Simulated Selections</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
               {summary.simulated_selections}
             </p>
           </CardContent>
         </Card>
-        <Card className="bg-slate-900/60">
+        <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-slate-400">Average Score</p>
-            <p className="mt-1 text-2xl font-bold text-slate-100">
+            <p className="text-xs text-muted-foreground">Average Score</p>
+            <p className="mt-1 text-2xl font-bold text-foreground">
               {summary.average_overall_percentage !== null
                 ? `${summary.average_overall_percentage}%`
                 : "N/A"}
@@ -51,10 +51,10 @@ export function PlacementHistoryPanel({
         </Card>
       </div>
 
-      <Card className="bg-slate-900/60">
+      <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-sky-400" aria-hidden="true" />
+            <History className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <CardTitle>Placement Drive History ({drives.length})</CardTitle>
           </div>
           <CardDescription>
@@ -63,16 +63,18 @@ export function PlacementHistoryPanel({
         </CardHeader>
         <CardContent className="space-y-3">
           {drives.length === 0 ? (
-            <p className="text-sm text-slate-400">No placement simulations recorded yet.</p>
+            <div className="rounded-xl border border-dashed border-border bg-muted/35 p-8 text-center text-sm text-muted-foreground">
+              No placement simulations recorded yet.
+            </div>
           ) : (
             drives.map((d) => (
               <div
                 key={d.id}
-                className="flex flex-col gap-3 rounded-xl border border-slate-800/90 bg-slate-950/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 rounded-xl border border-border bg-muted/35 p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-100">
+                    <span className="text-sm font-semibold text-foreground">
                       {d.company_name} &mdash; {d.role_title}
                     </span>
                     <Badge variant="outline" className="capitalize">
@@ -91,7 +93,7 @@ export function PlacementHistoryPanel({
                       {d.final_outcome.replace(/_/g, " ")}
                     </Badge>
                   </div>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-muted-foreground">
                     Mode: {d.schedule_mode.replace(/_/g, " ")} &bull; Template v{d.template_version}{" "}
                     &bull; Created {new Date(d.created_at).toLocaleDateString()}
                   </p>

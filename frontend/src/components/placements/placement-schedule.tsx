@@ -27,11 +27,11 @@ export function PlacementSchedule({
         : "Custom Schedule";
 
   return (
-    <Card className="bg-slate-900/60">
+    <Card>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-sky-400" aria-hidden="true" />
+            <Calendar className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <CardTitle className="text-base">Simulation Schedule &amp; Clock</CardTitle>
           </div>
           <Badge variant="outline">{modeLabel}</Badge>
@@ -39,7 +39,7 @@ export function PlacementSchedule({
         <CardDescription className="text-xs">
           Simulated timestamps are computed in UTC and rendered in your local browser timezone.
           Effective simulation clock:{" "}
-          <span className="font-medium text-slate-200">
+          <span className="font-medium text-foreground">
             {new Date(drive.effective_now).toLocaleString()}
           </span>
         </CardDescription>
@@ -47,7 +47,7 @@ export function PlacementSchedule({
 
       {drive.schedule_mode !== "accelerated_practice" ? (
         <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-0">
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted-foreground">
             Waiting for a scheduled announcement? Advance the simulation clock for testing.
           </p>
           <div className="flex items-center gap-2">

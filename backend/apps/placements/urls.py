@@ -21,6 +21,8 @@ from apps.placements.views import (
     PlacementDriveStartView,
     PlacementHistoryView,
     PlacementRoundAnswersView,
+    PlacementRoundCodingReviewView,
+    PlacementRoundCodingRunView,
     PlacementRoundCodingSubmitView,
     PlacementRoundListView,
     PlacementRoundQuestionsView,
@@ -101,6 +103,16 @@ urlpatterns = [
         "placements/drives/<uuid:drive_id>/rounds/<uuid:round_id>/answers/",
         PlacementRoundAnswersView.as_view(),
         name="placement-round-answers",
+    ),
+    path(
+        "placements/drives/<uuid:drive_id>/rounds/<uuid:round_id>/coding-run/",
+        PlacementRoundCodingRunView.as_view(),
+        name="placement-round-coding-run",
+    ),
+    path(
+        "placements/drives/<uuid:drive_id>/rounds/<uuid:round_id>/coding-review/",
+        PlacementRoundCodingReviewView.as_view(),
+        name="placement-round-coding-review",
     ),
     path(
         "placements/drives/<uuid:drive_id>/rounds/<uuid:round_id>/coding-submit/",

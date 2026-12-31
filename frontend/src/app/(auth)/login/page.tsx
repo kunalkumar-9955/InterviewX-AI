@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import { GuestOnlyRoute } from "@/components/auth/guest-only-route";
 import { BrandLogo } from "@/components/layout/brand-logo";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,7 +62,7 @@ function LoginFormContent() {
   }
 
   return (
-    <Card className="w-full max-w-md bg-slate-900/70">
+    <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
         <CardTitle className="text-2xl">Sign in</CardTitle>
         <CardDescription>
@@ -156,7 +157,10 @@ function LoginFormContent() {
 export default function LoginPage() {
   return (
     <GuestOnlyRoute>
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 py-12">
+      <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12 text-foreground">
+        <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+          <ThemeToggle />
+        </div>
         <div className="mb-8">
           <BrandLogo href="/" />
         </div>

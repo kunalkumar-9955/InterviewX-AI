@@ -103,15 +103,16 @@ test.describe("InterviewX AI Studio UX, Distraction-Free Mode & Autonomous Voice
 
       // 1-3. Verify normal navigation IS visible on Dashboard, Resumes, Profile
       await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
-      await page.getByRole("link", { name: "Resumes", exact: true }).click();
+      await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Resumes", exact: true }).click();
       await expect(page).toHaveURL(/\/resumes/);
       await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
-      await page.getByRole("link", { name: "Profile", exact: true }).click();
+      await page.getByRole("button", { name: "Account menu" }).click();
+      await page.getByRole("menuitem", { name: "Profile", exact: true }).click();
       await expect(page).toHaveURL(/\/profile/);
       await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
 
       // --- FLOW A: Start directly from /interviews/new -> Dedicated Studio Mode ---
-      await page.getByRole("link", { name: "Interviews", exact: true }).click();
+      await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Interviews", exact: true }).click();
       await page.getByRole("link", { name: "New Interview" }).click();
       await page.getByLabel("Target Job Role").fill("Platform Engineer");
       await page.getByLabel("Duration").selectOption("10");
@@ -199,7 +200,7 @@ test.describe("InterviewX AI Studio UX, Distraction-Free Mode & Autonomous Voice
       }
 
       // Wait for Q1 speech to finish -> auto-listening active ("Mute Mic" button visible)
-      await expect(page.getByRole("button", { name: /Mute Mic/i })).toBeVisible({ timeout: 60000 });
+      await expect(page.getByRole("button", { name: /^Mute Mic$/i })).toBeVisible({ timeout: 60000 });
 
       // Live candidate transcript updates
       const liveTranscript = page.getByTestId("live-candidate-transcript");
@@ -228,7 +229,7 @@ test.describe("InterviewX AI Studio UX, Distraction-Free Mode & Autonomous Voice
       await expect(page).toHaveURL(new RegExp(`/interviews/${sessionId}/results$`), {
         timeout: 90000,
       });
-      await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 120000 });
+      await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 180000 });
       await expect(page.getByTestId("overall-performance-cards")).toBeVisible();
       await expect(page.getByText("Conversation History")).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();

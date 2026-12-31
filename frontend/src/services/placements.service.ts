@@ -1,6 +1,8 @@
 import { apiClient } from "@/lib/api-client";
 import type { ApiResponse } from "@/types/auth";
 import type {
+  CodingSampleRunResult,
+  CodingStaticReviewResult,
   CodingSubmissionItem,
   CompanyDetail,
   CompanyRole,
@@ -160,6 +162,37 @@ export const placementsService = {
       ApiResponse<{ attempt_id: string; status: string; auto_expired: boolean }>
     >(`/placements/drives/${driveId}/rounds/${roundId}/answers/`, { answers });
     if (!data.data) throw new Error(data.message || "Failed to save answers.");
+    return data.data;
+  },
+
+  async runCodingSampleTests(
+    driveId: string,
+    roundId: string,
+    payload: {
+      question_id: string;
+      language: string;
+      source_code: string;
+      custom_input?: string | null;
+    }
+  ): Promise<CodingSampleRunResult> {
+    const { data } = await apiClient.post<ApiResponse<CodingSampleRunResult>>(
+      `/placements/drives/${driveId}/rounds/${roundId}/coding-run/`,
+      payload
+    );
+    if (!data.data) throw new Error(data.message || "Unable to run code.");
+    return data.data;
+  },
+
+  async reviewCodingStatic(
+    driveId: string,
+    roundId: string,
+    payload: { question_id: string; language: string; source_code: string }
+  ): Promise<CodingStaticReviewResult> {
+    const { data } = await apiClient.post<ApiResponse<CodingStaticReviewResult>>(
+      `/placements/drives/${driveId}/rounds/${roundId}/coding-review/`,
+      payload
+    );
+    if (!data.data) throw new Error(data.message || "Unable to run static code review.");
     return data.data;
   },
 

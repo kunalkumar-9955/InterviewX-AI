@@ -11,6 +11,9 @@ class CodeExecutionResult:
     status: str
     message: str
     test_results: list[dict[str, Any]] = field(default_factory=list)
+    time_ms: float | None = None
+    memory_kb: int | None = None
+    compile_error: str = ""
 
 
 class BaseCodeExecutionProvider(ABC):
@@ -33,6 +36,24 @@ class BaseCodeExecutionProvider(ABC):
         memory_limit_mb: int = 256,
     ) -> CodeExecutionResult:
         """Execute candidate code in an isolated container/sandbox."""
+
+    def run_custom_input(
+        self,
+        *,
+        language: str,
+        source_code: str,
+        stdin_data: str = "",
+        time_limit_ms: int = 2000,
+        memory_limit_mb: int = 256,
+    ) -> CodeExecutionResult:
+        """Execute candidate code against arbitrary stdin in an isolated sandbox."""
+        return self.execute_submission(
+            language=language,
+            source_code=source_code,
+            test_cases=[{"stdin": stdin_data, "expected_output": "", "is_hidden": False}],
+            time_limit_ms=time_limit_ms,
+            memory_limit_mb=memory_limit_mb,
+        )
 
 
 class DisabledSandboxCodeExecutionProvider(BaseCodeExecutionProvider):
@@ -68,7 +89,33 @@ class DisabledSandboxCodeExecutionProvider(BaseCodeExecutionProvider):
             test_results=[],
         )
 
+    def run_custom_input(
+        self,
+        *,
+        language: str,
+        source_code: str,
+        stdin_data: str = "",
+        time_limit_ms: int = 2000,
+        memory_limit_mb: int = 256,
+    ) -> CodeExecutionResult:
+        return CodeExecutionResult(
+            available=False,
+            status="execution_unavailable",
+            message=self._reason,
+            test_results=[],
+        )
+
 
 def get_code_execution_provider() -> BaseCodeExecutionProvider:
     """Return configured isolated sandbox provider; never executes inside Django process."""
+    from django.conf import settings
+    from apps.placements.providers.docker_sandbox import DockerCodeExecutionProvider
+
+    provider_name = getattr(settings, "CODE_RUNNER_PROVIDER", "docker").strip().lower()
+    if provider_name == "docker":
+        docker_provider = DockerCodeExecutionProvider()
+        ok, reason = docker_provider.is_available()
+        if ok:
+            return docker_provider
+        return DisabledSandboxCodeExecutionProvider(reason=reason)
     return DisabledSandboxCodeExecutionProvider()

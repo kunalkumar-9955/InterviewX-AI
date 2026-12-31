@@ -195,7 +195,8 @@ test.describe("InterviewX AI Phase 7 Proctoring, Consent, Sensors, Appeals & Adm
       ).toBe(403);
 
       // 15-17. Log out Candidate A -> Login as Admin -> Review Flagged Session & Accept Appeal
-      await page.getByRole("button", { name: "Logout" }).click();
+      await page.getByRole("button", { name: "Account menu" }).click();
+      await page.getByRole("menuitem", { name: "Logout" }).click();
       await expect(page).toHaveURL(/\/login/);
 
       await page.getByLabel("Email address").fill(emailAdmin);
@@ -203,7 +204,8 @@ test.describe("InterviewX AI Phase 7 Proctoring, Consent, Sensors, Appeals & Adm
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).toHaveURL(/\/dashboard/);
 
-      await page.getByRole("link", { name: "Integrity Reviews", exact: true }).click();
+      await page.getByRole("button", { name: "Account menu" }).click();
+      await page.getByRole("menuitem", { name: "Integrity Reviews", exact: true }).click();
       await expect(page).toHaveURL(/\/admin\/proctoring$/);
       await expect(page.getByTestId("admin-proctoring-review-panel")).toBeVisible({
         timeout: 15000,
@@ -229,7 +231,8 @@ test.describe("InterviewX AI Phase 7 Proctoring, Consent, Sensors, Appeals & Adm
       });
 
       // 18-19. Verify Candidate A sees cleared review status without private admin notes
-      await page.getByRole("button", { name: "Logout" }).click();
+      await page.getByRole("button", { name: "Account menu" }).click();
+      await page.getByRole("menuitem", { name: "Logout" }).click();
       await expect(page).toHaveURL(/\/login/);
       await page.getByLabel("Email address").fill(emailCand);
       await page.getByLabel("Password", { exact: true }).fill(password);

@@ -26,16 +26,16 @@ export function RoleSelector({ roles, selectedRoleId, onChange }: RoleSelectorPr
             className={`flex flex-col items-start gap-1.5 rounded-lg border p-3.5 text-left transition-colors ${
               selected
                 ? "border-sky-500 bg-sky-500/10"
-                : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                : "border-border bg-muted/35 hover:border-sky-500/40"
             }`}
           >
-            <div className="flex w-full items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-100">{role.title}</span>
-              <Badge variant="outline" className="capitalize text-[10px]">
+            <div className="flex w-full items-start justify-between gap-2">
+              <span className="text-sm font-semibold text-foreground">{role.title}</span>
+              <Badge variant="outline" className="shrink-0 capitalize text-[10px]">
                 {role.experience_level}
               </Badge>
             </div>
-            <p className="text-xs text-slate-400">{role.description}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{role.description}</p>
           </button>
         );
       })}

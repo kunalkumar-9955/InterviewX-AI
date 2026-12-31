@@ -62,13 +62,13 @@ export function PreflightCheck({
     requireMic && !allowFallback && microphonePermission !== "granted";
 
   return (
-    <Card className="border-slate-800/90 bg-slate-900/75" data-testid="proctoring-preflight-check">
+    <Card className="bg-card" data-testid="proctoring-preflight-check">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base">Pre-Flight System &amp; Sensor Check</CardTitle>
             <CardDescription>
-              Policy: {session.policy.name} ({allowFallback ? "fallback allowed if sensor unavailable" : "camera & mic mandatory"})
+              Policy: {session.policy.name} ({allowFallback ? "fallback allowed if sensor unavailable" : "camera & mic mandatory"}) &mdash; local MediaPipe vision checks run strictly in-browser without storing raw video.
             </CardDescription>
           </div>
           <Button

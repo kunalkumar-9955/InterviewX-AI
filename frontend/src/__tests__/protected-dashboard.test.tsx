@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DashboardPage from "@/app/dashboard/page";
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
+import { ThemeProvider } from "@/providers/theme-provider";
 import type { User } from "@/types/auth";
 
 const mockReplace = vi.fn();
@@ -72,9 +73,11 @@ function renderDashboard(overrides: Partial<AuthContextValue> = {}) {
   };
   return {
     ...render(
-      <AuthContext.Provider value={value}>
-        <DashboardPage />
-      </AuthContext.Provider>
+      <ThemeProvider>
+        <AuthContext.Provider value={value}>
+          <DashboardPage />
+        </AuthContext.Provider>
+      </ThemeProvider>
     ),
     authValue: value,
   };
@@ -95,28 +98,55 @@ describe("Protected Dashboard", () => {
     expect(screen.queryByText(/welcome back/i)).not.toBeInTheDocument();
   });
 
-  it("renders user profile information and coming soon placeholders without fake metrics", () => {
+  it("renders user profile information and capability statuses cleanly", () => {
     renderDashboard();
 
     expect(screen.getByText(/welcome back, priya sharma/i)).toBeInTheDocument();
     expect(screen.getAllByText("priya@example.com").length).toBeGreaterThan(0);
     expect(screen.getByText("Software Engineer")).toBeInTheDocument();
     expect(screen.getByText("B.Tech Computer Science")).toBeInTheDocument();
+    expect(screen.getAllByText(/available now/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/coming soon/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/2026 kunal kumar/i)).toBeInTheDocument();
   });
 
-  it("logs out and redirects to login when logout is clicked", async () => {
+  it("logs out and redirects to login when logout is clicked from account menu", async () => {
     const user = userEvent.setup();
     const logoutMock = vi.fn().mockResolvedValue(undefined);
     renderDashboard({ logout: logoutMock });
 
-    const logoutButtons = screen.getAllByRole("button", { name: /logout/i });
-    await user.click(logoutButtons[0]);
+    await user.click(screen.getByRole("button", { name: /account menu/i }));
+    await user.click(screen.getByRole("menuitem", { name: /logout/i }));
 
     await waitFor(() => {
       expect(logoutMock).toHaveBeenCalledTimes(1);
       expect(mockReplace).toHaveBeenCalledWith("/login");
     });
+  });
+
+  it("toggles between dark and light themes and persists choice", async () => {
+    const storageMap = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storageMap.get(key) ?? null,
+        setItem: (key: string, val: string) => {
+          storageMap.set(key, val);
+        },
+        removeItem: (key: string) => {
+          storageMap.delete(key);
+        },
+      },
+    });
+    const user = userEvent.setup();
+    renderDashboard();
+
+    const toggle = screen.getByRole("button", { name: /switch to light mode/i });
+    await user.click(toggle);
+
+    expect(storageMap.get("interviewx_theme")).toBe("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(screen.getByRole("button", { name: /switch to dark mode/i })).toBeInTheDocument();
   });
 
   it("includes responsive mobile navigation menu toggle", async () => {

@@ -88,3 +88,46 @@ python manage.py cleanup_orphan_files
 python manage.py backup_database --verify
 ```
 See [Production Deployment Guide](deployment.md) and [PostgreSQL Backup & Recovery](backup-recovery.md) for Docker/Nginx setup and automated restore verification.
+
+### Isolated Docker Code Execution Runner (DSA Coding Assessments)
+InterviewX AI never executes untrusted student code inside the Django host process. Without an isolated runner, coding rounds save C, C++, Java, Python, and JavaScript submissions cleanly without fabricating pass/fail test results.
+
+To enable live sandboxed execution for **Python, C, C++, Java, and JavaScript** on a host with Docker Engine/Desktop (WSL 2 on Windows, Docker Desktop on macOS, or Docker Engine on Linux):
+
+1. **Verify Docker Engine**:
+   ```bash
+   docker --version
+   docker info --format '{{.ServerVersion}}'
+   ```
+2. **Build the non-root multi-language sandbox image**:
+   ```bash
+   docker build -f deploy/code-runner.Dockerfile -t interviewx-code-runner:latest .
+   ```
+3. **Enable the runner in `backend/.env`**:
+   ```env
+   CODE_RUNNER_ENABLED=true
+   CODE_RUNNER_PROVIDER=docker
+   CODE_RUNNER_IMAGE=interviewx-code-runner:latest
+   CODE_RUNNER_MAX_CONCURRENCY=2
+   CODE_RUNNER_QUEUE_TIMEOUT_SECONDS=15
+   CODING_EXECUTION_RATE_LIMIT=30/minute
+   ```
+4. **Restart the backend** (`.\stop.bat` then `.\start.bat` on Windows).
+
+#### Sandbox Security Controls
+- Executes every compilation and test run inside ephemeral `--rm` containers (unique `--name`, force-removed with `docker rm -f` on timeout).
+- Non-root user (`--user 65534:65534`), `--network=none`, `--read-only` rootfs, `--tmpfs /tmp:rw,noexec,nosuid,size=32m`, `--cap-drop ALL`, `--security-opt no-new-privileges:true`.
+- Resource caps: `--cpus 1`, `--memory` & `--memory-swap` limits (`128–512 MB`), `--pids-limit 64`, 8 KB stdout/stderr cap, and per-run execution timeout.
+- Compiled languages compile once into an isolated temp directory mounted `:rw` only during compile and `:ro` during execution; source code is always mounted `/work:ro`. Never mounts the Docker socket or uses `--privileged`.
+- Hidden test cases are stripped from candidate API responses and masked inside execution results.
+- Per-user rate limiting (`CodingExecutionThrottle`, default `30/minute`) and bounded concurrency semaphore (`CODE_RUNNER_MAX_CONCURRENCY`).
+
+#### Supported Execution Statuses
+- `accepted` (Accepted)
+- `wrong_answer` (Wrong Answer)
+- `compilation_error` (Compilation Error)
+- `runtime_error` (Runtime Error / Excessive Output)
+- `time_limit_exceeded` (Time Limit Exceeded)
+- `memory_limit_exceeded` (Memory Limit Exceeded)
+- `execution_unavailable` (Docker disabled or unavailable)
+- `sandbox_error` (Runner busy or configuration error)

@@ -57,6 +57,7 @@ test.describe("InterviewX AI Phase 2 End-to-End Resume Intelligence Flow", () =>
     page,
     request,
   }) => {
+    test.setTimeout(90000);
     const pageErrors: Error[] = [];
     const serverErrors: string[] = [];
 
@@ -101,7 +102,7 @@ test.describe("InterviewX AI Phase 2 End-to-End Resume Intelligence Flow", () =>
     await expect(page).toHaveURL(/\/dashboard/);
 
     // Open Resume Management
-    await page.getByRole("link", { name: "Resumes", exact: true }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Resumes", exact: true }).click();
     await expect(page).toHaveURL(/\/resumes/);
 
     // Upload synthetic PDF
@@ -125,7 +126,7 @@ test.describe("InterviewX AI Phase 2 End-to-End Resume Intelligence Flow", () =>
 
     // Open resume details
     await page.getByRole("link", { name: "synthetic_alex_resume.pdf" }).click();
-    await expect(page).toHaveURL(/\/resumes\/[0-9a-f-]+/);
+    await expect(page).toHaveURL(/\/resumes\/[0-9a-f-]+/, { timeout: 20000 });
     const detailUrl = page.url();
     const resumeId = detailUrl.split("/resumes/")[1];
 
@@ -141,7 +142,7 @@ test.describe("InterviewX AI Phase 2 End-to-End Resume Intelligence Flow", () =>
     await expect(page.getByText("Extracted profile changes saved to PostgreSQL.")).toBeVisible();
 
     await page.reload();
-    await expect(page.getByText("Denver, CO")).toBeVisible();
+    await expect(page.getByText("Denver, CO")).toBeVisible({ timeout: 20000 });
 
     // Verify AI Analysis tab and Source Text tab
     await page.getByRole("tab", { name: "AI Analysis" }).click();

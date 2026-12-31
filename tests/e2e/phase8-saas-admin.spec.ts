@@ -99,7 +99,8 @@ test.describe("InterviewX AI Phase 8 SaaS Billing, RBAC & Super Admin E2E", () =
     await expect(page.getByText(/Administrator Access Required/i)).toBeVisible();
 
     // Sign out candidate
-    await page.getByRole("button", { name: /logout/i }).first().click();
+    await page.getByRole("button", { name: /account menu/i }).click();
+    await page.getByRole("menuitem", { name: /logout/i }).click();
     await expect(page).toHaveURL(/\/login/);
 
     // 2. Super Admin signs in -> navigates Admin Console pages

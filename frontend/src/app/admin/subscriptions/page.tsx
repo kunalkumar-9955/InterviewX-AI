@@ -101,7 +101,7 @@ export default function AdminSubscriptionsPage() {
 
   return (
     <AdminShell
-      title="SaaS Plans, Quotas & Billing"
+      title="Subscription & Usage Management"
       description="Configure monthly resource allowances, inspect user subscriptions, and audit payment/webhook logs."
     >
       <div className="grid gap-4 md:grid-cols-3">

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { AlertCircle, FileText, Loader2, UploadCloud, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, FileText, Loader2, UploadCloud, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,9 +38,11 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   function selectCandidateFile(file: File | undefined | null) {
     setErrorMessage(null);
+    setSuccessMessage(null);
     if (!file) return;
     const validationError = validateClientResumeFile(file);
     if (validationError) {
@@ -75,7 +77,9 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
       return;
     }
 
+    const uploadedName = selectedFile.name;
     setErrorMessage(null);
+    setSuccessMessage(null);
     setIsUploading(true);
     setUploadProgress(0);
 
@@ -83,6 +87,7 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
       await onUpload(selectedFile, (pct) => setUploadProgress(pct));
       setSelectedFile(null);
       setUploadProgress(0);
+      setSuccessMessage(`${uploadedName} uploaded and processed.`);
       if (inputRef.current) {
         inputRef.current.value = "";
       }
@@ -95,12 +100,12 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
   }
 
   return (
-    <Card className="bg-slate-900/60">
+    <Card>
       <CardHeader>
         <CardTitle>Upload Resume</CardTitle>
         <CardDescription>
-          Upload a PDF or DOCX resume (up to 5 MB). Files are stored privately and parsed on the
-          server.
+          Upload a PDF or DOCX resume (up to 5 MB). Files are stored privately on the server and
+          parsed automatically.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -108,10 +113,26 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
           {errorMessage ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+              className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400"
+                aria-hidden="true"
+              />
               <span>{errorMessage}</span>
+            </div>
+          ) : null}
+
+          {successMessage ? (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200"
+            >
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span>{successMessage}</span>
             </div>
           ) : null}
 
@@ -120,17 +141,19 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             className={cn(
-              "flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors",
+              "flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2",
               isDragging
-                ? "border-sky-400 bg-sky-500/10"
-                : "border-slate-700 bg-slate-950/50 hover:border-slate-600"
+                ? "border-sky-600 bg-sky-100/80 dark:border-sky-400 dark:bg-sky-500/15"
+                : "border-sky-300/90 bg-sky-50/70 hover:border-sky-500 hover:bg-sky-50 dark:border-sky-500/35 dark:bg-sky-950/25 dark:hover:border-sky-400/60 dark:hover:bg-sky-950/40"
             )}
           >
-            <UploadCloud className="mb-3 h-9 w-9 text-sky-400" aria-hidden="true" />
-            <p className="text-sm font-medium text-slate-200">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-sky-200 bg-white text-sky-600 shadow-sm dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-400">
+              <UploadCloud className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <p className="text-sm font-medium text-foreground">
               Drag and drop your resume here, or browse from your device
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted-foreground">
               Supported formats: PDF (.pdf), Word (.docx) &bull; Max size: 5 MB
             </p>
             <input
@@ -146,7 +169,7 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
               type="button"
               variant="outline"
               size="sm"
-              className="mt-4"
+              className="mt-4 bg-background hover:bg-accent"
               disabled={isUploading}
               onClick={() => inputRef.current?.click()}
             >
@@ -155,14 +178,19 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
           </div>
 
           {selectedFile ? (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/70 px-4 py-3">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50/60 px-4 py-3 dark:border-sky-500/30 dark:bg-sky-950/30">
               <div className="flex min-w-0 items-center gap-3">
-                <FileText className="h-5 w-5 shrink-0 text-sky-400" aria-hidden="true" />
+                <FileText
+                  className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-400"
+                  aria-hidden="true"
+                />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-100">
+                  <p className="truncate text-sm font-medium text-foreground">
                     {selectedFile.name}
                   </p>
-                  <p className="text-xs text-slate-400">{formatFileSize(selectedFile.size)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatFileSize(selectedFile.size)}
+                  </p>
                 </div>
               </div>
               <button
@@ -174,7 +202,7 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
                   setErrorMessage(null);
                   if (inputRef.current) inputRef.current.value = "";
                 }}
-                className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -183,17 +211,17 @@ export function ResumeUploadCard({ onUpload }: ResumeUploadCardProps) {
 
           {isUploading ? (
             <div className="space-y-1.5" aria-live="polite">
-              <div className="flex items-center justify-between text-xs text-slate-300">
+              <div className="flex items-center justify-between text-xs text-foreground/85">
                 <span>
                   {uploadProgress < 100
                     ? "Uploading resume..."
                     : "Extracting text and structuring resume..."}
                 </span>
-                <span>{uploadProgress}%</span>
+                <span className="font-mono font-medium">{uploadProgress}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-sky-100 dark:bg-slate-800">
                 <div
-                  className="h-full bg-sky-500 transition-all"
+                  className="h-full bg-sky-600 transition-all dark:bg-sky-500"
                   style={{ width: `${uploadProgress}%` }}
                 />
               </div>

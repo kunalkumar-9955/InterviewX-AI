@@ -24,17 +24,17 @@ export function FinalPlacementReportCard({ report }: { report: PlacementFinalRep
     <div className="space-y-6" data-testid="final-placement-report">
       <div
         role="note"
-        className="flex items-start gap-2 rounded-xl border border-sky-500/25 bg-sky-500/5 p-3.5 text-xs text-slate-300"
+        className="flex items-start gap-2 rounded-xl border border-sky-500/25 bg-sky-500/5 p-3.5 text-xs text-foreground/85"
       >
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
         <span>{report.disclaimer}</span>
       </div>
 
-      <Card className="bg-slate-900/60">
+      <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Award className="h-5 w-5 text-sky-400" aria-hidden="true" />
+              <Award className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
               <CardTitle>
                 {report.company_name} &mdash; {report.role_title} Final Report
               </CardTitle>
@@ -52,75 +52,75 @@ export function FinalPlacementReportCard({ report }: { report: PlacementFinalRep
 
         <CardContent className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
-              <p className="text-xs text-slate-400">Overall Percentage</p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">
+            <div className="rounded-lg border border-border bg-muted/35 p-3.5">
+              <p className="text-xs text-muted-foreground">Overall Percentage</p>
+              <p className="mt-1 text-2xl font-bold text-foreground">
                 {report.overall_percentage !== null ? `${report.overall_percentage}%` : "N/A"}
               </p>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
-              <p className="text-xs text-slate-400">Aptitude Score</p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">
+            <div className="rounded-lg border border-border bg-muted/35 p-3.5">
+              <p className="text-xs text-muted-foreground">Aptitude Score</p>
+              <p className="mt-1 text-2xl font-bold text-foreground">
                 {report.aptitude_score !== null ? `${report.aptitude_score}%` : "N/A"}
               </p>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
-              <p className="text-xs text-slate-400">Technical Test</p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">
+            <div className="rounded-lg border border-border bg-muted/35 p-3.5">
+              <p className="text-xs text-muted-foreground">Technical Test</p>
+              <p className="mt-1 text-2xl font-bold text-foreground">
                 {report.technical_score !== null ? `${report.technical_score}%` : "N/A"}
               </p>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
-              <p className="text-xs text-slate-400">Interview Evaluation</p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">
+            <div className="rounded-lg border border-border bg-muted/35 p-3.5">
+              <p className="text-xs text-muted-foreground">Interview Evaluation</p>
+              <p className="mt-1 text-2xl font-bold text-foreground">
                 {report.interview_score !== null ? `${report.interview_score}%` : "N/A"}
               </p>
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-xs">
-              <p className="mb-1.5 flex items-center gap-1.5 font-semibold uppercase tracking-wider text-emerald-300">
+            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3.5 text-xs">
+              <p className="mb-1.5 flex items-center gap-1.5 font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Strengths ({report.strengths.length})
               </p>
               {report.strengths.length > 0 ? (
-                <ul className="list-disc space-y-1 pl-4 text-slate-200">
+                <ul className="list-disc space-y-1 pl-4 text-foreground/90">
                   {report.strengths.map((s) => (
                     <li key={s}>{s}</li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-slate-500">None recorded yet.</p>
+                <p className="text-muted-foreground">None recorded yet.</p>
               )}
             </div>
 
-            <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs">
-              <p className="mb-1.5 flex items-center gap-1.5 font-semibold uppercase tracking-wider text-amber-300">
+            <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3.5 text-xs">
+              <p className="mb-1.5 flex items-center gap-1.5 font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                 <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 Weaknesses / Gaps ({report.weaknesses.length})
               </p>
               {report.weaknesses.length > 0 ? (
-                <ul className="list-disc space-y-1 pl-4 text-slate-200">
+                <ul className="list-disc space-y-1 pl-4 text-foreground/90">
                   {report.weaknesses.map((w) => (
                     <li key={w}>{w}</li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-slate-500">No weak areas recorded.</p>
+                <p className="text-muted-foreground">No weak areas recorded.</p>
               )}
             </div>
           </div>
 
           {report.suggested_next_simulation?.company_id ? (
-            <div className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/35 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1 text-xs">
-                <p className="flex items-center gap-1.5 font-semibold text-sky-300">
+                <p className="flex items-center gap-1.5 font-semibold text-sky-700 dark:text-sky-300">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   Suggested Next Simulation: {report.suggested_next_simulation.company_name} (
                   {report.suggested_next_simulation.role_title})
                 </p>
-                <p className="text-slate-400">{report.suggested_next_simulation.reason}</p>
+                <p className="text-muted-foreground">{report.suggested_next_simulation.reason}</p>
               </div>
               <Button asChild size="sm" variant="outline" className="shrink-0">
                 <Link

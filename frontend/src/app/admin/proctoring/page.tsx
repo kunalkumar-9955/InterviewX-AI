@@ -21,7 +21,7 @@ export default function AdminProctoringReviewsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <Badge variant="success">Phase 7 Admin Console</Badge>
+                <Badge variant="success">Security Management</Badge>
                 <Badge variant="outline">Audited Human Review</Badge>
               </div>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-50">

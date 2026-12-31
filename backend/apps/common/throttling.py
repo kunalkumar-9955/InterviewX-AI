@@ -24,3 +24,15 @@ class AuthUserThrottle(UserRateThrottle):
         if self.scope in rates:
             return rates[self.scope]
         return super().get_rate()
+
+
+class CodingExecutionThrottle(UserRateThrottle):
+    """Rate limit isolated Docker code execution requests per authenticated candidate."""
+
+    scope = "coding_execution"
+
+    def get_rate(self) -> str | None:
+        rates = api_settings.DEFAULT_THROTTLE_RATES or {}
+        if self.scope in rates:
+            return rates[self.scope]
+        return super().get_rate()

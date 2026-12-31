@@ -9,6 +9,7 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from apps.common.responses import error_response, success_response
+from apps.common.throttling import CodingExecutionThrottle
 from apps.interviews.throttling import InterviewAIThrottle
 from apps.placements.models import (
     AssessmentAttempt,
@@ -29,6 +30,7 @@ from apps.placements.serializers import (
     AdminCompanySerializer,
     AdminTemplateCreateSerializer,
     AssessmentAnswerStateSerializer,
+    CodingRunRequestSerializer,
     CodingSubmissionCreateSerializer,
     CodingSubmissionSerializer,
     CompanyDetailSerializer,
@@ -64,6 +66,8 @@ from apps.placements.services.round_orchestrator import (
     RoundOrchestrationError,
     _advance_or_finalize_drive,
     refresh_drive_progression,
+    review_coding_solution_static,
+    run_coding_sample_tests,
     save_round_answers,
     start_placement_round,
     submit_coding_solution,
@@ -536,10 +540,80 @@ class PlacementRoundAnswersView(APIView):
         )
 
 
-class PlacementRoundCodingSubmitView(APIView):
-    """Submit code solution safely against sandbox provider without faking execution."""
+class PlacementRoundCodingRunView(APIView):
+    """Run candidate code against visible sample tests or custom stdin in isolated Docker sandbox."""
 
     permission_classes = (IsAuthenticated, IsPlacementDriveOwner)
+    throttle_classes = (CodingExecutionThrottle,)
+
+    def post(self, request: Request, drive_id, round_id):
+        drive, _ = _get_owned_round(request, drive_id, round_id)
+        self.check_object_permissions(request, drive)
+        ser = CodingRunRequestSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        try:
+            run_data = run_coding_sample_tests(
+                drive_id=drive.id,
+                round_id=round_id,
+                user=request.user,
+                question_id=v["question_id"],
+                language=v["language"],
+                source_code=v["source_code"],
+                custom_input=v.get("custom_input"),
+            )
+        except RoundOrchestrationError as exc:
+            return error_response(
+                message=str(exc),
+                errors={"coding": [str(exc)]},
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        return success_response(
+            data=run_data,
+            message=run_data.get("message") or "Sample test run finished.",
+            status_code=status.HTTP_200_OK,
+        )
+
+
+class PlacementRoundCodingReviewView(APIView):
+    """Optional AI static complexity & code quality feedback (never claims runtime test execution)."""
+
+    permission_classes = (IsAuthenticated, IsPlacementDriveOwner)
+    throttle_classes = (InterviewAIThrottle,)
+
+    def post(self, request: Request, drive_id, round_id):
+        drive, _ = _get_owned_round(request, drive_id, round_id)
+        self.check_object_permissions(request, drive)
+        ser = CodingSubmissionCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        try:
+            review = review_coding_solution_static(
+                drive_id=drive.id,
+                round_id=round_id,
+                user=request.user,
+                question_id=v["question_id"],
+                language=v["language"],
+                source_code=v["source_code"],
+            )
+        except RoundOrchestrationError as exc:
+            return error_response(
+                message=str(exc),
+                errors={"coding": [str(exc)]},
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        return success_response(
+            data=review,
+            message=review.get("notice") or "Static review complete.",
+            status_code=status.HTTP_200_OK,
+        )
+
+
+class PlacementRoundCodingSubmitView(APIView):
+    """Submit code solution safely against isolated Docker sandbox without faking execution."""
+
+    permission_classes = (IsAuthenticated, IsPlacementDriveOwner)
+    throttle_classes = (CodingExecutionThrottle,)
 
     def post(self, request: Request, drive_id, round_id):
         drive, _ = _get_owned_round(request, drive_id, round_id)

@@ -28,6 +28,7 @@ import { PreflightCheck } from "@/components/proctoring/preflight-check";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/hooks/use-auth";
 import { useProctoring } from "@/hooks/use-proctoring";
 import { extractApiError } from "@/lib/api-client";
 import { requestInterviewFullscreen } from "@/lib/interview-media";
@@ -37,6 +38,7 @@ import type { RoundQuestionsPayload, RoundResultPayload } from "@/types/placemen
 
 export default function PlacementRoundPage() {
   const params = useParams<{ driveId: string; roundId: string }>();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const driveId = params?.driveId;
   const roundId = params?.roundId;
 
@@ -111,9 +113,10 @@ export default function PlacementRoundPage() {
   }, [driveId, roundId, setProctoringSession]);
 
   useEffect(() => {
+    if (isAuthLoading || !isAuthenticated) return;
     void loadRoundState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [driveId, roundId, setProctoringSession]);
+  }, [driveId, isAuthLoading, isAuthenticated, roundId, setProctoringSession]);
 
   async function handleStartThisRound() {
     if (!driveId || !roundId) return;
@@ -187,6 +190,46 @@ export default function PlacementRoundPage() {
     }
   }
 
+  async function handleRunSampleTests(
+    questionId: string,
+    language: string,
+    sourceCode: string,
+    customInput?: string | null
+  ) {
+    if (!driveId || !roundId) return null;
+    try {
+      return await placementsService.runCodingSampleTests(driveId, roundId, {
+        question_id: questionId,
+        language,
+        source_code: sourceCode,
+        custom_input: customInput ?? null,
+      });
+    } catch (err) {
+      const { message } = extractApiError(err, "Unable to run code.");
+      toast.error(message);
+      return null;
+    }
+  }
+
+  async function handleReviewStatic(
+    questionId: string,
+    language: string,
+    sourceCode: string
+  ) {
+    if (!driveId || !roundId) return null;
+    try {
+      return await placementsService.reviewCodingStatic(driveId, roundId, {
+        question_id: questionId,
+        language,
+        source_code: sourceCode,
+      });
+    } catch (err) {
+      const { message } = extractApiError(err, "Unable to run static code review.");
+      toast.error(message);
+      return null;
+    }
+  }
+
   async function handleSubmitCode(questionId: string, language: string, sourceCode: string) {
     if (!driveId || !roundId) return;
     setIsSubmittingCode(true);
@@ -244,7 +287,7 @@ export default function PlacementRoundPage() {
       <AppShell>
         <div className="mx-auto max-w-5xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button asChild variant="ghost" size="sm" className="text-slate-300">
+            <Button asChild variant="ghost" size="sm">
               <Link href={driveId ? `/placements/${driveId}/overview` : "/placements"}>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back to Drive Overview
@@ -262,16 +305,16 @@ export default function PlacementRoundPage() {
           </div>
 
           {isLoading ? (
-            <div className="flex items-center gap-2 py-12 text-sm text-slate-400">
-              <Loader2 className="h-5 w-5 animate-spin text-sky-400" aria-hidden="true" />
+            <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
               Loading round workspace...
             </div>
           ) : loadError || !roundData || !round ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200"
+              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
               <span>{loadError || "Round not found."}</span>
             </div>
           ) : (
@@ -279,14 +322,14 @@ export default function PlacementRoundPage() {
               <RoundInstructions round={round} />
 
               {round.status === "locked" ? (
-                <Card className="bg-slate-900/60">
-                  <CardContent className="p-6 text-sm text-slate-300">
+                <Card>
+                  <CardContent className="p-6 text-sm text-muted-foreground">
                     This round is currently locked. Complete and qualify in earlier rounds first.
                   </CardContent>
                 </Card>
               ) : round.status === "upcoming" ? (
                 <div className="space-y-4">
-                  <Card className="bg-slate-900/60" data-testid="placement-proctoring-setup">
+                  <Card data-testid="placement-proctoring-setup">
                     <CardHeader className="pb-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -304,7 +347,7 @@ export default function PlacementRoundPage() {
                               aria-label="Round proctoring policy"
                               value={selectedPolicyCode}
                               onChange={(e) => setSelectedPolicyCode(e.target.value)}
-                              className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                              className="rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
                             >
                               <option value="standard-integrity">Standard Integrity Monitoring</option>
                               <option value="strict-camera-mic">Strict Camera &amp; Audio</option>
@@ -383,7 +426,7 @@ export default function PlacementRoundPage() {
                     ) : null}
                   </Card>
 
-                  <Card className="bg-slate-900/60">
+                  <Card>
                     <CardHeader>
                       <CardTitle>Ready to Begin Round {round.round_number}</CardTitle>
                       <CardDescription>
@@ -423,18 +466,18 @@ export default function PlacementRoundPage() {
                   ) : null}
                 </div>
               ) : isInterviewRound ? (
-                <Card className="bg-slate-900/60" data-testid="placement-interview-round-card">
+                <Card data-testid="placement-interview-round-card">
                   <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <MessageSquare className="h-5 w-5 text-sky-400" aria-hidden="true" />
+                        <MessageSquare className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                         <CardTitle>{round.name} &mdash; Live Interview Room</CardTitle>
                       </div>
-                      <Badge variant="outline">Phase 3–5 Integrated</Badge>
+                      <Badge variant="outline">AI Interview Integrated</Badge>
                     </div>
                     <CardDescription>
                       This placement round runs directly inside the InterviewX AI dynamic interview
-                      room and uses Phase 5 evidence-based scoring upon completion.
+                      room and uses evidence-based rubric scoring upon completion.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-wrap items-center gap-3">
@@ -485,6 +528,8 @@ export default function PlacementRoundPage() {
                       submissions={roundData.coding_submissions}
                       isSubmittingCode={isSubmittingCode}
                       isFinalizingRound={isSubmitting}
+                      onRunSampleTests={handleRunSampleTests}
+                      onReviewStatic={handleReviewStatic}
                       onSubmitCode={handleSubmitCode}
                       onFinalizeRound={() => handleSubmitAssessment(`code-${Date.now()}`)}
                     />

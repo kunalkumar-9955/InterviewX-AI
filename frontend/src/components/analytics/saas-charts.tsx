@@ -15,6 +15,16 @@ import {
   YAxis,
 } from "recharts";
 
+const chartGridStroke = "hsl(var(--border))";
+const chartAxisStroke = "hsl(var(--muted-foreground))";
+const chartTooltipStyle = {
+  backgroundColor: "hsl(var(--popover))",
+  borderColor: "hsl(var(--border))",
+  color: "hsl(var(--popover-foreground))",
+  borderRadius: "8px",
+  fontSize: "12px",
+};
+
 export function CandidateRubricTrendChart({
   data,
   rubricLabel,
@@ -24,7 +34,7 @@ export function CandidateRubricTrendChart({
 }) {
   if (!data || data.length === 0) {
     return (
-      <p className="py-6 text-center text-xs text-slate-400">
+      <p className="py-6 text-center text-xs text-muted-foreground">
         No completed evaluations for rubric {rubricLabel} yet.
       </p>
     );
@@ -33,22 +43,15 @@ export function CandidateRubricTrendChart({
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-          <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
-          <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={11} />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: "#0f172a",
-              borderColor: "#334155",
-              color: "#f1f5f9",
-              fontSize: "12px",
-            }}
-          />
+          <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+          <XAxis dataKey="date" stroke={chartAxisStroke} fontSize={11} />
+          <YAxis domain={[0, 100]} stroke={chartAxisStroke} fontSize={11} />
+          <Tooltip contentStyle={chartTooltipStyle} />
           <Line
             type="monotone"
             dataKey="overall_score"
             name={`${rubricLabel} Score`}
-            stroke="#38bdf8"
+            stroke="#0ea5e9"
             strokeWidth={2}
             dot={{ r: 4 }}
           />
@@ -72,40 +75,37 @@ export function AdminTimeSeriesChart({
   secondaryName?: string;
 }) {
   if (!data || data.length === 0) {
-    return <p className="py-8 text-center text-xs text-slate-400">No telemetry points recorded yet.</p>;
+    return (
+      <p className="py-8 text-center text-xs text-muted-foreground">
+        No telemetry points recorded yet.
+      </p>
+    );
   }
   return (
     <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-          <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
-          <YAxis stroke="#94a3b8" fontSize={11} />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: "#0f172a",
-              borderColor: "#334155",
-              color: "#f1f5f9",
-              fontSize: "12px",
-            }}
-          />
+          <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+          <XAxis dataKey="date" stroke={chartAxisStroke} fontSize={11} />
+          <YAxis stroke={chartAxisStroke} fontSize={11} />
+          <Tooltip contentStyle={chartTooltipStyle} />
           <Legend />
           <Area
             type="monotone"
             dataKey={dataKey}
             name={primaryName}
-            stroke="#38bdf8"
+            stroke="#0ea5e9"
             fill="#0284c7"
-            fillOpacity={0.25}
+            fillOpacity={0.22}
           />
           {secondaryKey ? (
             <Area
               type="monotone"
               dataKey={secondaryKey}
               name={secondaryName || secondaryKey}
-              stroke="#f87171"
+              stroke="#ef4444"
               fill="#dc2626"
-              fillOpacity={0.2}
+              fillOpacity={0.18}
             />
           ) : null}
         </AreaChart>
@@ -130,30 +130,27 @@ export function AdminDistributionBarChart({
   secondaryName?: string;
 }) {
   if (!data || data.length === 0) {
-    return <p className="py-8 text-center text-xs text-slate-400">No distribution records yet.</p>;
+    return (
+      <p className="py-8 text-center text-xs text-muted-foreground">
+        No distribution records yet.
+      </p>
+    );
   }
   return (
     <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-          <XAxis dataKey={categoryKey} stroke="#94a3b8" fontSize={11} />
-          <YAxis stroke="#94a3b8" fontSize={11} />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: "#0f172a",
-              borderColor: "#334155",
-              color: "#f1f5f9",
-              fontSize: "12px",
-            }}
-          />
+          <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+          <XAxis dataKey={categoryKey} stroke={chartAxisStroke} fontSize={11} />
+          <YAxis stroke={chartAxisStroke} fontSize={11} />
+          <Tooltip contentStyle={chartTooltipStyle} />
           <Legend />
-          <Bar dataKey={valueKey} name={valueName} fill="#38bdf8" radius={[4, 4, 0, 0]} />
+          <Bar dataKey={valueKey} name={valueName} fill="#0ea5e9" radius={[4, 4, 0, 0]} />
           {secondaryKey ? (
             <Bar
               dataKey={secondaryKey}
               name={secondaryName || secondaryKey}
-              fill="#34d399"
+              fill="#10b981"
               radius={[4, 4, 0, 0]}
             />
           ) : null}

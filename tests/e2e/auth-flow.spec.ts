@@ -76,7 +76,8 @@ test.describe("InterviewX AI Phase 1 End-to-End Authentication & Profile Flow", 
     await expect(page.getByLabel("Current role")).toHaveValue("Senior Full-Stack Engineer");
 
     // 7. Log out
-    await page.getByRole("button", { name: "Logout" }).first().click();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Logout" }).click();
     await expect(page).toHaveURL(/\/login/);
 
     // 8. Confirm protected routes are no longer accessible

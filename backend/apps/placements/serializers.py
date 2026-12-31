@@ -350,10 +350,16 @@ class SaveAnswersBatchSerializer(serializers.Serializer):
 class CodingSubmissionCreateSerializer(serializers.Serializer):
     question_id = serializers.UUIDField()
     language = serializers.ChoiceField(
-        choices=["python", "javascript", "java", "cpp", "sql"],
+        choices=["c", "cpp", "java", "python", "javascript", "sql"],
         default="python",
     )
     source_code = serializers.CharField(max_length=20000, trim_whitespace=False)
+
+
+class CodingRunRequestSerializer(CodingSubmissionCreateSerializer):
+    custom_input = serializers.CharField(
+        max_length=4096, required=False, allow_blank=True, default=None, allow_null=True, trim_whitespace=False
+    )
 
 
 class CodingSubmissionSerializer(serializers.ModelSerializer):

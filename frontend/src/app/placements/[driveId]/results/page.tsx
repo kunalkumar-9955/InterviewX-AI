@@ -12,6 +12,7 @@ import { FinalPlacementReportCard } from "@/components/placements/final-placemen
 import { PlacementSchedule } from "@/components/placements/placement-schedule";
 import { RoundResultCard } from "@/components/placements/round-result-card";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
 import { extractApiError } from "@/lib/api-client";
 import { placementsService } from "@/services/placements.service";
 import type {
@@ -22,6 +23,7 @@ import type {
 
 export default function PlacementDriveResultsPage() {
   const params = useParams<{ driveId: string }>();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const driveId = params?.driveId;
 
   const [drive, setDrive] = useState<PlacementDriveDetail | null>(null);
@@ -48,8 +50,9 @@ export default function PlacementDriveResultsPage() {
   }, [driveId]);
 
   useEffect(() => {
+    if (isAuthLoading || !isAuthenticated) return;
     void loadResults();
-  }, [loadResults]);
+  }, [isAuthLoading, isAuthenticated, loadResults]);
 
   async function handleAdvanceClock(hours: number) {
     if (!driveId) return;
@@ -71,7 +74,7 @@ export default function PlacementDriveResultsPage() {
       <AppShell>
         <div className="mx-auto max-w-5xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button asChild variant="ghost" size="sm" className="text-slate-300">
+            <Button asChild variant="ghost" size="sm">
               <Link href={driveId ? `/placements/${driveId}/overview` : "/placements"}>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back to Drive Overview
@@ -83,16 +86,16 @@ export default function PlacementDriveResultsPage() {
           </div>
 
           {isLoading ? (
-            <div className="flex items-center gap-2 py-12 text-sm text-slate-400">
-              <Loader2 className="h-5 w-5 animate-spin text-sky-400" aria-hidden="true" />
+            <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
               Loading final placement report...
             </div>
           ) : loadError || !drive || !finalReport ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200"
+              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
               <span>{loadError || "Placement report not found."}</span>
             </div>
           ) : (
@@ -108,7 +111,7 @@ export default function PlacementDriveResultsPage() {
               ) : null}
 
               <section className="space-y-4">
-                <h2 className="text-lg font-semibold text-slate-100">
+                <h2 className="text-lg font-semibold text-foreground">
                   Round-Wise Breakdown ({roundResults.length})
                 </h2>
                 <div className="space-y-4">

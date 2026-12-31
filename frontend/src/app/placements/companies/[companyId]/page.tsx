@@ -9,12 +9,14 @@ import { ProtectedRoute } from "@/components/auth/protected-route";
 import { AppShell } from "@/components/layout/app-shell";
 import { CompanyDetails } from "@/components/placements/company-details";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
 import { extractApiError } from "@/lib/api-client";
 import { placementsService } from "@/services/placements.service";
 import type { CompanyDetail } from "@/types/placements";
 
 export default function CompanyDetailPage() {
   const params = useParams<{ companyId: string }>();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const companyId = params?.companyId;
 
   const [company, setCompany] = useState<CompanyDetail | null>(null);
@@ -40,14 +42,15 @@ export default function CompanyDetailPage() {
   }, [companyId]);
 
   useEffect(() => {
+    if (isAuthLoading || !isAuthenticated) return;
     void loadCompany();
-  }, [loadCompany]);
+  }, [isAuthLoading, isAuthenticated, loadCompany]);
 
   return (
     <ProtectedRoute>
       <AppShell>
         <div className="mx-auto max-w-5xl space-y-6">
-          <Button asChild variant="ghost" size="sm" className="text-slate-300">
+          <Button asChild variant="ghost" size="sm">
             <Link href="/placements">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to Placement Catalogue
@@ -55,16 +58,16 @@ export default function CompanyDetailPage() {
           </Button>
 
           {isLoading ? (
-            <div className="flex items-center gap-2 py-12 text-sm text-slate-400">
-              <Loader2 className="h-5 w-5 animate-spin text-sky-400" aria-hidden="true" />
+            <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
               Loading company roles and round pattern...
             </div>
           ) : loadError || !company ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200"
+              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
               <span>{loadError || "Company not found."}</span>
             </div>
           ) : (

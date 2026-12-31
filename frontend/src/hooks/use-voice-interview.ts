@@ -1289,10 +1289,11 @@ export function useVoiceInterview({
   // WebSocket lifecycle management
   useEffect(() => {
     if (!sessionId) return;
+    let effectDisposed = false;
     shouldReconnectRef.current = true;
 
     const connectSocket = async (attempt = 0) => {
-      if (!shouldReconnectRef.current) return;
+      if (effectDisposed || !shouldReconnectRef.current) return;
       setVoiceState((prev) =>
         attempt > 0 ? "reconnecting" : prev === "idle" ? "connecting" : prev
       );
@@ -1302,7 +1303,7 @@ export function useVoiceInterview({
       if (!token) {
         token = await refreshAccessToken();
       }
-      if (!token) return;
+      if (effectDisposed || !shouldReconnectRef.current || !token) return;
 
       let wsUrl: string;
       try {
@@ -1311,15 +1312,21 @@ export function useVoiceInterview({
         return;
       }
 
+      if (effectDisposed || !shouldReconnectRef.current) return;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
+        if (effectDisposed || wsRef.current !== ws) {
+          ws.close();
+          return;
+        }
         setReconnectAttempt(0);
         ws.send(JSON.stringify({ type: "auth", token: getAccessToken() || token }));
       };
 
       ws.onmessage = async (event: MessageEvent) => {
+        if (effectDisposed || wsRef.current !== ws) return;
         if (typeof event.data !== "string") return;
         let msg: Record<string, unknown>;
         try {
@@ -1651,6 +1658,7 @@ export function useVoiceInterview({
       };
 
       ws.onclose = (ev) => {
+        if (effectDisposed || wsRef.current !== ws) return;
         setWsConnected(false);
         wsRef.current = null;
         if (!shouldReconnectRef.current) return;
@@ -1666,6 +1674,7 @@ export function useVoiceInterview({
           const delay = Math.min(8000, 1000 * Math.pow(2, attempt));
           setVoiceState("reconnecting");
           reconnectTimerRef.current = setTimeout(() => {
+            if (effectDisposed || !shouldReconnectRef.current) return;
             lastSeqRef.current = 0;
             void connectSocket(attempt + 1);
           }, delay);
@@ -1681,6 +1690,7 @@ export function useVoiceInterview({
     void connectSocket(0);
 
     return () => {
+      effectDisposed = true;
       shouldReconnectRef.current = false;
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
@@ -1698,8 +1708,12 @@ export function useVoiceInterview({
         cameraStreamRef.current.getTracks().forEach((t) => t.stop());
       }
       if (wsRef.current) {
-        wsRef.current.close();
+        const currentWs = wsRef.current;
         wsRef.current = null;
+        currentWs.onopen = null;
+        currentWs.onmessage = null;
+        currentWs.onclose = null;
+        currentWs.close();
       }
     };
   }, [sessionId, stopAiAudio, stopMicCapture, stopMicTest]);

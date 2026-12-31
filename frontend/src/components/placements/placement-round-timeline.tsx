@@ -65,21 +65,21 @@ export function PlacementRoundTimeline({
           <div
             key={round.id}
             data-testid={`placement-round-card-${round.round_number}`}
-            className="flex flex-col gap-3 rounded-xl border border-slate-800/90 bg-slate-950/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-3 rounded-xl border border-border bg-muted/35 p-4 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 {round.status === "qualified" ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 ) : round.status === "not_qualified" ? (
-                  <XCircle className="h-4 w-4 text-red-400" aria-hidden="true" />
+                  <XCircle className="h-4 w-4 text-red-600 dark:text-red-400" aria-hidden="true" />
                 ) : round.status === "locked" ? (
-                  <Lock className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  <Lock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 ) : (
-                  <PlayCircle className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                  <PlayCircle className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                 )}
 
-                <span className="text-sm font-semibold text-slate-100">
+                <span className="text-sm font-semibold text-foreground">
                   Round {round.round_number}: {round.name}
                 </span>
                 <Badge variant={st.variant}>{st.label}</Badge>
@@ -88,18 +88,18 @@ export function PlacementRoundTimeline({
                 </Badge>
               </div>
 
-              <p className="text-xs text-slate-300">
-                Topics: <span className="text-slate-200">{round.topics.join(", ") || "General"}</span>
+              <p className="text-xs text-muted-foreground">
+                Topics: <span className="text-foreground/90">{round.topics.join(", ") || "General"}</span>
               </p>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1">
                   <Clock className="h-3 w-3" aria-hidden="true" />
                   {round.duration_minutes} min &bull; {round.question_count} Qs &bull; Max{" "}
                   {round.max_marks} marks &bull; Pass &ge; {round.passing_percentage}%
                 </span>
                 {round.negative_marking_ratio > 0 ? (
-                  <span className="text-amber-300">
+                  <span className="text-amber-700 dark:text-amber-300">
                     Negative marking: -{round.negative_marking_ratio * 100}%
                   </span>
                 ) : null}
@@ -110,7 +110,7 @@ export function PlacementRoundTimeline({
               </div>
 
               {round.preparation_guidance ? (
-                <p className="text-[11px] text-slate-500">{round.preparation_guidance}</p>
+                <p className="text-[11px] text-muted-foreground">{round.preparation_guidance}</p>
               ) : null}
             </div>
 

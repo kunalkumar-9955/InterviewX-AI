@@ -10,11 +10,7 @@ export function ProcessingStatusBadge({ status }: { status: ResumeProcessingStat
     case "uploaded":
       return <Badge variant="secondary">Uploaded</Badge>;
     case "failed":
-      return (
-        <Badge className="border-red-500/40 bg-red-500/10 text-red-300">
-          Extraction Failed
-        </Badge>
-      );
+      return <Badge variant="destructive">Extraction Failed</Badge>;
   }
 }
 
@@ -25,17 +21,9 @@ export function AnalysisStatusBadge({ status }: { status: ResumeAnalysisStatus }
     case "pending":
       return <Badge variant="secondary">AI Pending</Badge>;
     case "unavailable":
-      return (
-        <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-300">
-          AI Unavailable
-        </Badge>
-      );
+      return <Badge variant="warning">AI Unavailable</Badge>;
     case "failed":
-      return (
-        <Badge className="border-red-500/40 bg-red-500/10 text-red-300">
-          AI Failed
-        </Badge>
-      );
+      return <Badge variant="destructive">AI Failed</Badge>;
   }
 }
 

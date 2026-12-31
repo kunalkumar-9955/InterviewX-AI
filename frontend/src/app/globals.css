@@ -4,6 +4,29 @@
 
 @layer base {
   :root {
+    --background: 210 40% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 199 89% 40%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 32% 93%;
+    --secondary-foreground: 222 47% 16%;
+    --muted: 210 40% 94%;
+    --muted-foreground: 215 18% 40%;
+    --accent: 210 40% 92%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 87%;
+    --input: 214 32% 82%;
+    --ring: 199 89% 42%;
+    --radius: 0.625rem;
+  }
+
+  .dark {
     --background: 222 47% 6%;
     --foreground: 210 40% 98%;
     --card: 222 44% 9%;
@@ -31,6 +54,92 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased selection:bg-sky-500/30 selection:text-sky-100;
+    @apply bg-background text-foreground antialiased selection:bg-sky-500/20 selection:text-sky-900 dark:selection:bg-sky-500/30 dark:selection:text-sky-100;
+  }
+}
+
+/* Adaptive Light Mode compatibility for dark-authored slate subcomponents across secondary pages */
+@layer utilities {
+  :where(html:not(.dark)) .bg-slate-950,
+  :where(html:not(.dark)) .bg-slate-950\/95,
+  :where(html:not(.dark)) .bg-slate-950\/90,
+  :where(html:not(.dark)) .bg-slate-950\/80 {
+    background-color: hsl(var(--background));
+  }
+
+  :where(html:not(.dark)) .bg-slate-950\/70,
+  :where(html:not(.dark)) .bg-slate-950\/60,
+  :where(html:not(.dark)) .bg-slate-950\/40 {
+    background-color: hsl(210 40% 96%);
+  }
+
+  :where(html:not(.dark)) .bg-slate-900,
+  :where(html:not(.dark)) .bg-slate-900\/95,
+  :where(html:not(.dark)) .bg-slate-900\/90,
+  :where(html:not(.dark)) .bg-slate-900\/80,
+  :where(html:not(.dark)) .bg-slate-900\/75,
+  :where(html:not(.dark)) .bg-slate-900\/70,
+  :where(html:not(.dark)) .bg-slate-900\/60,
+  :where(html:not(.dark)) .bg-slate-900\/40 {
+    background-color: hsl(var(--card));
+  }
+
+  :where(html:not(.dark)) .bg-slate-800,
+  :where(html:not(.dark)) .bg-slate-800\/90,
+  :where(html:not(.dark)) .bg-slate-800\/80,
+  :where(html:not(.dark)) .bg-slate-800\/70,
+  :where(html:not(.dark)) .hover\:bg-slate-900:hover,
+  :where(html:not(.dark)) .hover\:bg-slate-800:hover,
+  :where(html:not(.dark)) .hover\:bg-slate-800\/70:hover {
+    background-color: hsl(var(--secondary));
+  }
+
+  :where(html:not(.dark)) .text-slate-50,
+  :where(html:not(.dark)) .text-slate-100 {
+    color: hsl(222 47% 11%);
+  }
+
+  :where(html:not(.dark)) .text-slate-200 {
+    color: hsl(222 38% 18%);
+  }
+
+  :where(html:not(.dark)) .text-slate-300 {
+    color: hsl(215 25% 28%);
+  }
+
+  :where(html:not(.dark)) .text-slate-400,
+  :where(html:not(.dark)) .text-slate-500 {
+    color: hsl(var(--muted-foreground));
+  }
+
+  :where(html:not(.dark)) .border-slate-800,
+  :where(html:not(.dark)) .border-slate-800\/90,
+  :where(html:not(.dark)) .border-slate-800\/80,
+  :where(html:not(.dark)) .border-slate-800\/70,
+  :where(html:not(.dark)) .border-slate-700 {
+    border-color: hsl(var(--border));
+  }
+
+  :where(html:not(.dark)) .text-sky-400,
+  :where(html:not(.dark)) .text-sky-300,
+  :where(html:not(.dark)) .text-sky-200 {
+    color: hsl(199 89% 34%);
+  }
+
+  :where(html:not(.dark)) .text-emerald-400,
+  :where(html:not(.dark)) .text-emerald-300,
+  :where(html:not(.dark)) .text-emerald-200 {
+    color: hsl(158 72% 28%);
+  }
+
+  :where(html:not(.dark)) .text-amber-300,
+  :where(html:not(.dark)) .text-amber-200 {
+    color: hsl(32 95% 32%);
+  }
+
+  :where(html:not(.dark)) .text-red-400,
+  :where(html:not(.dark)) .text-red-300,
+  :where(html:not(.dark)) .text-red-200 {
+    color: hsl(0 72% 40%);
   }
 }

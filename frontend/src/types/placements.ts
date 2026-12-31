@@ -234,10 +234,35 @@ export interface AssessmentQuestionPublic {
     languages?: string[];
     time_limit_ms?: number;
     memory_limit_mb?: number;
+    input_format?: string;
+    output_format?: string;
     constraints?: string[];
     examples?: Array<{ input: string; output: string; explanation?: string }>;
+    starter_code?: Record<string, string>;
     visible_test_cases?: Array<{ input: string; expected_output: string }>;
   };
+}
+
+export interface CodingSampleRunResult {
+  available: boolean;
+  status: string;
+  message: string;
+  test_results: Array<Record<string, unknown>>;
+  time_ms?: number | null;
+  memory_kb?: number | null;
+  compile_error?: string;
+}
+
+export interface CodingStaticReviewResult {
+  available: boolean;
+  runtime_executed: boolean;
+  notice: string;
+  reason?: string;
+  time_complexity: string;
+  space_complexity: string;
+  strengths: string[];
+  improvements: string[];
+  summary?: string;
 }
 
 export interface AssessmentAnswerState {

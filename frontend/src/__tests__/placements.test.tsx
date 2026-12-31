@@ -7,6 +7,7 @@ import PlacementsPage from "@/app/placements/page";
 import PlacementDriveOverviewPage from "@/app/placements/[driveId]/overview/page";
 import PlacementRoundPage from "@/app/placements/[driveId]/round/[roundId]/page";
 import PlacementDriveResultsPage from "@/app/placements/[driveId]/results/page";
+import { CodingAssessment } from "@/components/placements/coding-assessment";
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
 import { placementsService } from "@/services/placements.service";
 import type { User } from "@/types/auth";
@@ -63,6 +64,24 @@ const sampleCompanies: CompanySummary[] = [
     is_active: true,
     roles_count: 2,
     role_titles: ["Software Engineer", "Python Developer"],
+  },
+  {
+    id: "comp-2",
+    name: "Josh Technology Group",
+    slug: "josh-technology-group",
+    logo_url: "",
+    industry: "Product Engineering & Digital Systems",
+    company_category: "enterprise",
+    description:
+      "Engineering-focused technology firm known for multi-stage campus drives testing C output tracing, written pseudo-code logic, core DSA coding, and deep technical problem solving.",
+    official_website: "https://joshtechnologygroup.com/",
+    is_active: true,
+    roles_count: 3,
+    role_titles: [
+      "SDE — Campus Hiring (5-Stage Track)",
+      "SDE — Extended Pool / On-Campus Drive (7-Stage Track)",
+      "Frontend & Full-Stack Trainee (6-Stage Track)",
+    ],
   },
 ];
 
@@ -163,8 +182,11 @@ describe("Phase 6 Placement Simulator Frontend", () => {
     renderAuth(<PlacementsPage />);
 
     expect(await screen.findByText("TCS")).toBeInTheDocument();
+    expect(screen.getByText("Josh Technology Group")).toBeInTheDocument();
+    expect(screen.getByText("SDE — Extended Pool / On-Campus Drive (7-Stage Track)")).toBeInTheDocument();
     expect(screen.getByText(/not officially affiliated/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /explore roles \(2\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /explore roles \(3\)/i })).toBeInTheDocument();
   });
 
   it("displays all recruitment rounds and disclaimer before starting drive", async () => {
@@ -333,5 +355,153 @@ describe("Phase 6 Placement Simulator Frontend", () => {
     expect(screen.getByText("Simulated Selection")).toBeInTheDocument();
     expect(screen.getAllByText("SQL Optimization").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/not an official company hiring decision/i)).toBeInTheDocument();
+  });
+
+  it("renders multi-language DSA coding IDE with honest unavailable sandbox & static review", async () => {
+    const user = userEvent.setup();
+    const runSpy = vi.fn().mockResolvedValue({
+      available: false,
+      status: "execution_unavailable",
+      message: "Docker Engine is not installed on this host.",
+      test_results: [],
+    });
+    const submitSpy = vi.fn().mockResolvedValue(undefined);
+    const reviewSpy = vi.fn().mockResolvedValue({
+      available: true,
+      runtime_executed: false,
+      notice: "AI static analysis only — automated compiler/runtime test execution did not occur here.",
+      time_complexity: "O(N)",
+      space_complexity: "O(1)",
+      strengths: ["Single pass scan"],
+      improvements: ["Handle empty input explicitly"],
+      summary: "Clean linear scan structure.",
+    });
+
+    const codingItems = [
+      {
+        id: "ans-code-1",
+        question_order: 1,
+        selected_answer: {},
+        is_marked_for_review: false,
+        answered_at: null,
+        question: {
+          id: "q-code-1",
+          assessment_kind: "coding" as const,
+          question_format: "coding_problem" as const,
+          category: "coding",
+          subject: "DSA",
+          topic: "Hash Map",
+          difficulty: "medium",
+          marks: 50,
+          prompt: "Find first unique character index.",
+          code_snippet: "def solve(): pass",
+          options: [],
+          coding_spec: {
+            languages: ["c", "cpp", "java", "python", "javascript"],
+            time_limit_ms: 2000,
+            memory_limit_mb: 256,
+            input_format: "Single lowercase string",
+            output_format: "0-based index or -1",
+            constraints: ["1 <= len(s) <= 10^5"],
+            examples: [{ input: "interviewx", output: "1" }],
+            starter_code: {
+              c: "#include <stdio.h>\nint main(void) { return 0; }",
+              cpp: "#include <iostream>\nint main() { return 0; }",
+              java: "public class Main { public static void main(String[] a) {} }",
+              python: "def first_unique_char(s: str) -> int:\n    return -1",
+              javascript: "console.log(-1);",
+            },
+          },
+        },
+      },
+    ];
+
+    render(
+      <CodingAssessment
+        items={codingItems}
+        sandboxAvailable={false}
+        sandboxReason="Docker Engine is not installed on this host."
+        submissions={[]}
+        isSubmittingCode={false}
+        isFinalizingRound={false}
+        onRunSampleTests={runSpy}
+        onReviewStatic={reviewSpy}
+        onSubmitCode={submitSpy}
+        onFinalizeRound={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.getByText(/Isolated Code Execution Runner Unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText("Single lowercase string")).toBeInTheDocument();
+
+    const langSelect = screen.getByLabelText(/Programming language/i);
+    await user.selectOptions(langSelect, "cpp");
+    expect(screen.getByLabelText("Source code editor")).toHaveValue(
+      "#include <iostream>\nint main() { return 0; }"
+    );
+
+    await user.click(screen.getByRole("button", { name: /Run Sample Tests/i }));
+    await waitFor(() => expect(runSpy).toHaveBeenCalledWith("q-code-1", "cpp", "#include <iostream>\nint main() { return 0; }", null));
+    expect(await screen.findByTestId("coding-sample-run-output")).toHaveTextContent(
+      /Docker Engine is not installed/i
+    );
+
+    // Toggle custom stdin input and run code
+    await user.click(screen.getByLabelText(/Use custom stdin input/i));
+    await user.type(screen.getByRole("textbox", { name: /Custom stdin input/i }), "hello");
+    runSpy.mockResolvedValueOnce({
+      available: true,
+      status: "accepted",
+      message: "Executed successfully with custom input in isolated Docker sandbox.",
+      time_ms: 112.4,
+      test_results: [
+        {
+          test_case: 1,
+          is_custom: true,
+          passed: true,
+          timed_out: false,
+          time_ms: 112.4,
+          input: "hello",
+          actual_output: "hello",
+          error: "",
+        },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: /^Run Code$/i }));
+    await waitFor(() =>
+      expect(runSpy).toHaveBeenCalledWith("q-code-1", "cpp", "#include <iostream>\nint main() { return 0; }", "hello")
+    );
+    expect(await screen.findByTestId("coding-sample-run-output")).toHaveTextContent(/Custom Execution/i);
+
+    // Simulate runtime error & expected/actual output display
+    runSpy.mockResolvedValueOnce({
+      available: true,
+      status: "runtime_error",
+      message: "Runtime Error: 0/1 test case(s) passed in isolated Docker sandbox.",
+      time_ms: 42.5,
+      test_results: [
+        {
+          test_case: 1,
+          passed: false,
+          timed_out: false,
+          time_ms: 42.5,
+          expected_output: "1",
+          actual_output: "-1",
+          error: "ZeroDivisionError: division by zero",
+        },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: /^Run Code$/i }));
+    expect(await screen.findByTestId("coding-sample-run-output")).toHaveTextContent(
+      /ZeroDivisionError: division by zero/i
+    );
+
+    await user.click(screen.getByRole("button", { name: /AI Complexity Review/i }));
+    expect(await screen.findByTestId("coding-static-review")).toHaveTextContent(
+      /No Runtime Execution/i
+    );
+
+    await user.click(screen.getByRole("button", { name: /Submit Solution/i }));
+    await waitFor(() => expect(submitSpy).toHaveBeenCalledWith("q-code-1", "cpp", "#include <iostream>\nint main() { return 0; }"));
   });
 });

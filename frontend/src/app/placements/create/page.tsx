@@ -172,7 +172,7 @@ function CreatePlacementDriveContent() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="text-slate-300">
+      <Button asChild variant="ghost" size="sm">
         <Link href="/placements">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Placement Catalogue
@@ -180,18 +180,18 @@ function CreatePlacementDriveContent() {
       </Button>
 
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Configure Placement Simulation Drive
         </h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-muted-foreground">
           Select your target company, role, eligibility credentials, optional resume, and simulation
           schedule before previewing every recruitment round.
         </p>
       </div>
 
       {isLoading ? (
-        <div className="flex items-center gap-2 py-8 text-sm text-slate-400">
-          <Loader2 className="h-4 w-4 animate-spin text-sky-400" aria-hidden="true" />
+        <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
           Loading configuration options...
         </div>
       ) : (
@@ -199,14 +199,14 @@ function CreatePlacementDriveContent() {
           {errorMessage ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3.5 text-sm text-red-200"
+              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3.5 text-sm text-red-700 dark:text-red-300"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
           ) : null}
 
-          <Card className="bg-slate-900/60">
+          <Card>
             <CardHeader>
               <CardTitle>1. Company &amp; Job Role</CardTitle>
               <CardDescription>
@@ -220,7 +220,7 @@ function CreatePlacementDriveContent() {
                   id="company-select"
                   value={selectedCompanyId}
                   onChange={(e) => setSelectedCompanyId(e.target.value)}
-                  className="h-10 w-full rounded-md border border-slate-800 bg-slate-950 px-3 text-sm text-slate-100"
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
                 >
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -246,7 +246,7 @@ function CreatePlacementDriveContent() {
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-900/60">
+          <Card>
             <CardHeader>
               <CardTitle>2. Eligibility Check (Practice Override Supported)</CardTitle>
               <CardDescription>
@@ -329,12 +329,12 @@ function CreatePlacementDriveContent() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-xs text-slate-300">
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={practiceOverride}
                     onChange={(e) => setPracticeOverride(e.target.checked)}
-                    className="rounded border-slate-700"
+                    className="rounded border-input"
                   />
                   Allow practice simulation even if eligibility criteria are unmet or incomplete
                 </label>
@@ -347,11 +347,11 @@ function CreatePlacementDriveContent() {
 
               {eligibilityResult ? (
                 <div
-                  className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 text-xs"
+                  className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5 text-xs"
                   data-testid="eligibility-preview"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-100">
+                    <span className="font-semibold text-foreground">
                       {eligibilityResult.details.practice_label}
                     </span>
                     <Badge
@@ -368,14 +368,14 @@ function CreatePlacementDriveContent() {
                     </Badge>
                   </div>
                   {eligibilityResult.details.reasons.length > 0 ? (
-                    <ul className="list-disc pl-4 text-amber-200">
+                    <ul className="list-disc pl-4 text-amber-700 dark:text-amber-300">
                       {eligibilityResult.details.reasons.map((r) => (
                         <li key={r}>{r}</li>
                       ))}
                     </ul>
                   ) : null}
                   {eligibilityResult.details.missing_fields.length > 0 ? (
-                    <p className="text-slate-400">
+                    <p className="text-muted-foreground">
                       Missing profile inputs: {eligibilityResult.details.missing_fields.join(", ")}
                     </p>
                   ) : null}
@@ -384,7 +384,7 @@ function CreatePlacementDriveContent() {
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-900/60">
+          <Card>
             <CardHeader>
               <CardTitle>3. Resume &amp; Schedule Mode</CardTitle>
               <CardDescription>
@@ -400,7 +400,7 @@ function CreatePlacementDriveContent() {
                     id="resume-select"
                     value={selectedResumeId}
                     onChange={(e) => setSelectedResumeId(e.target.value)}
-                    className="h-10 w-full rounded-md border border-slate-800 bg-slate-950 px-3 text-sm text-slate-100"
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
                   >
                     <option value="">Role-only simulation (no resume)</option>
                     {resumes.map((r) => (
@@ -417,7 +417,7 @@ function CreatePlacementDriveContent() {
                     id="schedule-mode"
                     value={scheduleMode}
                     onChange={(e) => setScheduleMode(e.target.value as ScheduleMode)}
-                    className="h-10 w-full rounded-md border border-slate-800 bg-slate-950 px-3 text-sm text-slate-100"
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
                   >
                     <option value="accelerated_practice">
                       Accelerated Practice (Consecutive Rounds, Instant Results)
@@ -429,7 +429,7 @@ function CreatePlacementDriveContent() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-400">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={allowDuplicateActive}

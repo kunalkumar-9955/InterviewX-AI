@@ -173,6 +173,13 @@ VOICE_VOSK_MODEL_PATH = os.getenv(
 VOICE_TTS_PROVIDER = os.getenv("VOICE_TTS_PROVIDER", "edge_tts").strip().lower()
 VOICE_TTS_FALLBACK_PROVIDER = os.getenv("VOICE_TTS_FALLBACK_PROVIDER", "local_sapi").strip().lower()
 VOICE_TTS_ALLOW_EXTERNAL_PROVIDER = _env_bool("VOICE_TTS_ALLOW_EXTERNAL_PROVIDER", default=True)
+
+# Isolated Coding Assessment Sandbox settings (Docker required; disabled safely if absent)
+CODE_RUNNER_ENABLED = _env_bool("CODE_RUNNER_ENABLED", default=False)
+CODE_RUNNER_PROVIDER = os.getenv("CODE_RUNNER_PROVIDER", "docker").strip().lower()
+CODE_RUNNER_IMAGE = os.getenv("CODE_RUNNER_IMAGE", "interviewx-code-runner:latest").strip()
+CODE_RUNNER_MAX_CONCURRENCY = int(os.getenv("CODE_RUNNER_MAX_CONCURRENCY", "2"))
+CODE_RUNNER_QUEUE_TIMEOUT_SECONDS = float(os.getenv("CODE_RUNNER_QUEUE_TIMEOUT_SECONDS", "15"))
 VOICE_TTS_TIMEOUT_SECONDS = int(os.getenv("VOICE_TTS_TIMEOUT_SECONDS", "25"))
 VOICE_MAX_AUDIO_CHUNK_BYTES = int(os.getenv("VOICE_MAX_AUDIO_CHUNK_BYTES", "65536"))
 VOICE_AUDIO_SAMPLE_RATE = int(os.getenv("VOICE_AUDIO_SAMPLE_RATE", "16000"))
@@ -207,6 +214,7 @@ REST_FRAMEWORK = {
         "interview_ai": os.getenv("INTERVIEW_AI_RATE_LIMIT", "30/minute"),
         "interview_tts": os.getenv("VOICE_TTS_RATE_LIMIT", "60/minute"),
         "proctoring_events": os.getenv("PROCTORING_EVENTS_RATE_LIMIT", "120/minute"),
+        "coding_execution": os.getenv("CODING_EXECUTION_RATE_LIMIT", "30/minute"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.common.exceptions.custom_exception_handler",

@@ -133,7 +133,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
   }
 
   return (
-    <Card className="bg-slate-900/60">
+    <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -171,9 +171,9 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
         {errorMessage ? (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+            className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
             <span>{errorMessage}</span>
           </div>
         ) : null}
@@ -181,9 +181,9 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
         {savedNotice && !isEditing ? (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-200"
+            className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200"
           >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <span>Extracted profile changes saved to PostgreSQL.</span>
           </div>
         ) : null}
@@ -191,7 +191,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
         {isEditing ? (
           <form onSubmit={handleSave} className="space-y-6">
             <div className="space-y-4">
-              <h4 className="text-sm font-semibold text-slate-200">Personal Information</h4>
+              <h4 className="text-sm font-semibold text-foreground">Personal Information</h4>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="ep-full-name">Full name</Label>
@@ -524,7 +524,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
         ) : (
           <div className="space-y-6">
             <div>
-              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Personal Information
               </h4>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -536,11 +536,11 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                 ].map(([label, val]) => (
                   <div
                     key={label}
-                    className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3"
+                    className="rounded-lg border border-border bg-muted/35 p-3"
                   >
-                    <p className="text-xs text-slate-400">{label}</p>
-                    <p className="mt-0.5 truncate text-sm font-medium text-slate-100">
-                      {val || <span className="text-slate-500">Not detected</span>}
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="mt-0.5 truncate text-sm font-medium text-foreground">
+                      {val || <span className="text-muted-foreground/70">Not detected</span>}
                     </p>
                   </div>
                 ))}
@@ -550,7 +550,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
             <Separator />
 
             <div>
-              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Skills
               </h4>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -566,9 +566,9 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                 ).map(([label, items]) => (
                   <div
                     key={label}
-                    className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3.5"
+                    className="rounded-lg border border-border bg-muted/35 p-3.5"
                   >
-                    <p className="mb-2 text-xs font-medium text-slate-400">{label}</p>
+                    <p className="mb-2 text-xs font-medium text-muted-foreground">{label}</p>
                     {items && items.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {items.map((item) => (
@@ -578,7 +578,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-500">None listed</p>
+                      <p className="text-xs text-muted-foreground/70">None listed</p>
                     )}
                   </div>
                 ))}
@@ -589,7 +589,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
 
             <div className="grid gap-6 lg:grid-cols-2">
               <div>
-                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Education
                 </h4>
                 {profile.education && profile.education.length > 0 ? (
@@ -597,16 +597,16 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                     {profile.education.map((edu, idx) => (
                       <div
                         key={idx}
-                        className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3.5"
+                        className="rounded-lg border border-border bg-muted/35 p-3.5"
                       >
-                        <p className="text-sm font-medium text-slate-100">
+                        <p className="text-sm font-medium text-foreground">
                           {edu.degree || "Degree not specified"}
                           {edu.field_of_study ? ` in ${edu.field_of_study}` : ""}
                         </p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-muted-foreground">
                           {edu.institution || "Institution not specified"}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-xs text-muted-foreground/80">
                           {[
                             edu.start_year && edu.end_year
                               ? `${edu.start_year} – ${edu.end_year}`
@@ -620,12 +620,12 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-500">No education entries detected.</p>
+                  <p className="text-sm text-muted-foreground">No education entries detected.</p>
                 )}
               </div>
 
               <div>
-                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Experience
                 </h4>
                 {profile.experience && profile.experience.length > 0 ? (
@@ -633,24 +633,24 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                     {profile.experience.map((exp, idx) => (
                       <div
                         key={idx}
-                        className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3.5"
+                        className="rounded-lg border border-border bg-muted/35 p-3.5"
                       >
-                        <p className="text-sm font-medium text-slate-100">
+                        <p className="text-sm font-medium text-foreground">
                           {exp.job_title || "Role not specified"}
                           {exp.company ? ` • ${exp.company}` : ""}
                         </p>
                         {exp.duration ? (
-                          <p className="text-xs text-slate-400">{exp.duration}</p>
+                          <p className="text-xs text-muted-foreground">{exp.duration}</p>
                         ) : null}
                         {exp.responsibilities && exp.responsibilities.length > 0 ? (
-                          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">
+                          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-foreground/85">
                             {exp.responsibilities.map((r, rIdx) => (
                               <li key={rIdx}>{r}</li>
                             ))}
                           </ul>
                         ) : null}
                         {exp.achievements && exp.achievements.length > 0 ? (
-                          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-emerald-300">
+                          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-emerald-700 dark:text-emerald-300">
                             {exp.achievements.map((a, aIdx) => (
                               <li key={aIdx}>{a}</li>
                             ))}
@@ -660,7 +660,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-500">No work experience entries detected.</p>
+                  <p className="text-sm text-muted-foreground">No work experience entries detected.</p>
                 )}
               </div>
             </div>
@@ -669,7 +669,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
 
             <div className="grid gap-6 lg:grid-cols-2">
               <div>
-                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Projects
                 </h4>
                 {profile.projects && profile.projects.length > 0 ? (
@@ -677,13 +677,13 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                     {profile.projects.map((proj, idx) => (
                       <div
                         key={idx}
-                        className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3.5"
+                        className="rounded-lg border border-border bg-muted/35 p-3.5"
                       >
-                        <p className="text-sm font-medium text-slate-100">
+                        <p className="text-sm font-medium text-foreground">
                           {proj.project_name || "Untitled Project"}
                         </p>
                         {proj.description ? (
-                          <p className="mt-1 text-xs text-slate-300">{proj.description}</p>
+                          <p className="mt-1 text-xs text-foreground/85">{proj.description}</p>
                         ) : null}
                         {proj.technologies && proj.technologies.length > 0 ? (
                           <div className="mt-2 flex flex-wrap gap-1">
@@ -698,19 +698,19 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-500">No projects detected.</p>
+                  <p className="text-sm text-muted-foreground">No projects detected.</p>
                 )}
               </div>
 
               <div>
-                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Certifications &amp; Additional Sections
                 </h4>
                 <div className="space-y-3">
                   {profile.certifications && profile.certifications.length > 0 ? (
-                    <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3.5">
-                      <p className="mb-1.5 text-xs font-medium text-slate-400">Certifications</p>
-                      <ul className="space-y-1 text-xs text-slate-200">
+                    <div className="rounded-lg border border-border bg-muted/35 p-3.5">
+                      <p className="mb-1.5 text-xs font-medium text-muted-foreground">Certifications</p>
+                      <ul className="space-y-1 text-xs text-foreground">
                         {profile.certifications.map((cert, idx) => (
                           <li key={idx}>
                             {cert.name}
@@ -721,7 +721,7 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                       </ul>
                     </div>
                   ) : (
-                    <p className="text-sm text-slate-500">No certifications detected.</p>
+                    <p className="text-sm text-muted-foreground">No certifications detected.</p>
                   )}
 
                   {(
@@ -737,10 +737,10 @@ export function ExtractedProfileEditor({ profile, onSave }: ExtractedProfileEdit
                     items && items.length > 0 ? (
                       <div
                         key={label}
-                        className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3.5"
+                        className="rounded-lg border border-border bg-muted/35 p-3.5"
                       >
-                        <p className="mb-1.5 text-xs font-medium text-slate-400">{label}</p>
-                        <ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">
+                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">{label}</p>
+                        <ul className="list-disc space-y-1 pl-4 text-xs text-foreground/85">
                           {items.map((entry, idx) => (
                             <li key={idx}>{entry}</li>
                           ))}

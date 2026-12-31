@@ -583,3 +583,230 @@ class TestAssessmentScoringSchedulingAndSecurity:
         assert rep["outcome"] == "simulated_selection"
         assert rep["qualified_rounds"] == 3
         assert rep["interview_score"] == 82.0
+
+    def test_josh_technology_group_variants_aptitude_sections_and_coding_run_honesty(
+        self, api_client: APIClient, user_a: User
+    ):
+        from apps.placements.providers.docker_sandbox import DockerCodeExecutionProvider
+        from apps.placements.services.catalogue_seed import ensure_default_catalogue_seeded
+
+        ensure_default_catalogue_seeded()
+        api_client.force_authenticate(user=user_a)
+
+        # JTG + Zoho + Razorpay + Atlassian exist cleanly
+        list_res = api_client.get(reverse("placement-company-list"))
+        assert list_res.status_code == status.HTTP_200_OK
+        names = {c["name"] for c in list_res.json()["data"]["companies"]}
+        for company_name in ("Josh Technology Group", "Zoho", "Razorpay", "Atlassian"):
+            assert company_name in names
+
+        jtg = Company.objects.get(slug="josh-technology-group")
+        detail_res = api_client.get(reverse("placement-company-detail", args=[jtg.id]))
+        assert detail_res.status_code == status.HTTP_200_OK
+        roles = {r["slug"]: r for r in detail_res.json()["data"]["roles"]}
+        assert "sde-campus-5-stage" in roles
+        assert "sde-extended-7-stage" in roles
+        assert "frontend-fullstack-6-stage" in roles
+        assert len(roles["sde-campus-5-stage"]["active_template"]["round_templates"]) == 5
+        assert len(roles["sde-extended-7-stage"]["active_template"]["round_templates"]) == 7
+        assert len(roles["frontend-fullstack-6-stage"]["active_template"]["round_templates"]) == 6
+        assert (
+            "Independent practice simulation based on publicly reported candidate experiences"
+            in roles["sde-campus-5-stage"]["active_template"]["affiliation_disclaimer"]
+        )
+
+        # Create Extended 7-stage JTG drive -> Round 1 Aptitude spans categories
+        ext_role = CompanyRole.objects.get(company=jtg, slug="sde-extended-7-stage")
+        drive_res = api_client.post(
+            reverse("placement-drive-list-create"),
+            {"company_id": str(jtg.id), "role_id": str(ext_role.id)},
+            format="json",
+        )
+        assert drive_res.status_code == status.HTTP_201_CREATED
+        drive_data = drive_res.json()["data"]
+        drive_id = drive_data["id"]
+        assert len(drive_data["rounds"]) == 7
+        assert api_client.post(reverse("placement-drive-start", args=[drive_id])).status_code == 200
+        r1_id = drive_data["rounds"][0]["id"]
+        assert api_client.post(reverse("placement-round-start", args=[drive_id, r1_id])).status_code == 200
+        r1_qs = api_client.get(reverse("placement-round-questions", args=[drive_id, r1_id])).json()["data"]["items"]
+        cats = {item["question"]["category"] for item in r1_qs}
+        assert len(cats) >= 3  # spans quantitative, logical_reasoning, analytical_reasoning / verbal / data
+
+        # Campus 5-stage JTG drive -> Coding round supports C/C++/Java/Python/JS & honest sandbox run
+        campus_role = CompanyRole.objects.get(company=jtg, slug="sde-campus-5-stage")
+        c_drive_res = api_client.post(
+            reverse("placement-drive-list-create"),
+            {"company_id": str(jtg.id), "role_id": str(campus_role.id)},
+            format="json",
+        )
+        assert c_drive_res.status_code == status.HTTP_201_CREATED
+        c_drive = c_drive_res.json()["data"]
+        c_drive_id = c_drive["id"]
+        api_client.post(reverse("placement-drive-start", args=[c_drive_id]))
+        r1_jtg, r2_jtg, r3_jtg = c_drive["rounds"][0]["id"], c_drive["rounds"][1]["id"], c_drive["rounds"][2]["id"]
+
+        for rid in (r1_jtg, r2_jtg):
+            api_client.post(reverse("placement-round-start", args=[c_drive_id, rid]))
+            q_payload = api_client.get(reverse("placement-round-questions", args=[c_drive_id, rid])).json()["data"]["items"]
+            ans_batch = []
+            for item in q_payload:
+                q_obj = AssessmentQuestion.objects.get(id=item["question"]["id"])
+                if q_obj.question_format in ("mcq", "code_output"):
+                    sel = {"key": q_obj.correct_answer.get("key", "A")}
+                else:
+                    sel = {"text": q_obj.correct_answer.get("reference", "slow fast head null meet root left right")}
+                ans_batch.append({"question_id": str(q_obj.id), "selected_answer": sel})
+            api_client.post(
+                reverse("placement-round-answers", args=[c_drive_id, rid]),
+                {"answers": ans_batch},
+                format="json",
+            )
+            api_client.post(reverse("placement-round-submit", args=[c_drive_id, rid]), {}, format="json")
+
+        # Start Coding Round 3
+        assert api_client.post(reverse("placement-round-start", args=[c_drive_id, r3_jtg])).status_code == 200
+        code_payload = api_client.get(reverse("placement-round-questions", args=[c_drive_id, r3_jtg])).json()["data"]
+        first_q = code_payload["items"][0]["question"]
+        starter = first_q["coding_spec"].get("starter_code", {})
+        for lang in ("c", "cpp", "java", "python", "javascript"):
+            assert lang in first_q["coding_spec"].get("languages", [])
+            assert lang in starter
+
+        # Run sample tests endpoint reports exact sandbox availability without faking pass
+        run_res = api_client.post(
+            reverse("placement-round-coding-run", args=[c_drive_id, r3_jtg]),
+            {"question_id": first_q["id"], "language": "cpp", "source_code": starter["cpp"]},
+            format="json",
+        )
+        assert run_res.status_code == status.HTTP_200_OK
+        docker_ok, _ = DockerCodeExecutionProvider().is_available()
+        assert run_res.json()["data"]["available"] is docker_ok
+        if not docker_ok:
+            assert run_res.json()["data"]["status"] == "execution_unavailable"
+            assert run_res.json()["data"]["test_results"] == []
+
+        # Submit C solution cleanly
+        sub_c = api_client.post(
+            reverse("placement-round-coding-submit", args=[c_drive_id, r3_jtg]),
+            {"question_id": first_q["id"], "language": "c", "source_code": starter["c"]},
+            format="json",
+        )
+        assert sub_c.status_code == status.HTTP_201_CREATED
+        assert sub_c.json()["data"]["language"] == "c"
+
+    def test_docker_sandbox_security_flags_languages_and_edge_cases(self, monkeypatch, settings):
+        import subprocess
+        from apps.placements.providers.docker_sandbox import DockerCodeExecutionProvider
+
+        settings.CODE_RUNNER_ENABLED = True
+        settings.CODE_RUNNER_IMAGE = "interviewx-code-runner:latest"
+        monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/docker" if name == "docker" else None)
+
+        provider = DockerCodeExecutionProvider()
+        captured_cmds: list[list[str]] = []
+
+        # 1) Compile error on invalid C syntax -> compile_error status & no runtime loop
+        def fake_run_compile_error(cmd, **kwargs):
+            captured_cmds.append(cmd)
+            if cmd[:3] == ["/usr/bin/docker", "image", "inspect"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="/work/main.c:1:1: error: expected ';'")
+
+        monkeypatch.setattr(subprocess, "run", fake_run_compile_error)
+        res_ce = provider.execute_submission(
+            language="c",
+            source_code="int main() { return 0 ",
+            test_cases=[{"stdin": "1", "expected_output": "1", "is_hidden": False}],
+        )
+        assert res_ce.status == "compilation_error"
+        assert "expected ';'" in res_ce.compile_error
+
+        # Verify strict Docker security flags on execution call
+        exec_cmd = [c for c in captured_cmds if c[:2] == ["/usr/bin/docker", "run"]][0]
+        assert "--network=none" in exec_cmd
+        assert "--read-only" in exec_cmd
+        assert "65534:65534" in exec_cmd
+        assert "--cap-drop" in exec_cmd and "ALL" in exec_cmd
+        assert "no-new-privileges:true" in exec_cmd
+        assert "--pids-limit" in exec_cmd
+        assert "--memory-swap" in exec_cmd
+        assert "--privileged" not in exec_cmd
+        assert not any("docker.sock" in part for part in exec_cmd)
+
+        # 2) Valid pass + runtime error + timeout + excessive output + hidden masking across languages
+        for lang in ("c", "cpp", "java", "python", "javascript"):
+            def make_fake(mode):
+                def _runner(cmd, **kwargs):
+                    if cmd[:3] == ["/usr/bin/docker", "image", "inspect"]:
+                        return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
+                    if "gcc" in cmd or "g++" in cmd or "javac" in cmd:
+                        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                    if mode == "pass":
+                        return subprocess.CompletedProcess(cmd, 0, stdout="42\n", stderr="")
+                    if mode == "wrong":
+                        return subprocess.CompletedProcess(cmd, 0, stdout="99\n", stderr="")
+                    if mode == "runtime_err":
+                        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ZeroDivisionError")
+                    if mode == "oom":
+                        return subprocess.CompletedProcess(cmd, 137, stdout="", stderr="Killed")
+                    if mode == "excessive":
+                        return subprocess.CompletedProcess(cmd, 0, stdout="X" * 9000, stderr="")
+                    raise subprocess.TimeoutExpired(cmd, 3.0)
+                return _runner
+
+            monkeypatch.setattr(subprocess, "run", make_fake("pass"))
+            ok_res = provider.execute_submission(
+                language=lang,
+                source_code="// sample",
+                test_cases=[
+                    {"stdin": "a", "expected_output": "42", "is_hidden": False},
+                    {"stdin": "secret", "expected_output": "42", "is_hidden": True},
+                ],
+            )
+            assert ok_res.status == "accepted"
+            assert ok_res.test_results[1]["input"] == "[Hidden test case]"
+            assert ok_res.test_results[1]["expected_output"] == "[Hidden]"
+
+        monkeypatch.setattr(subprocess, "run", make_fake("wrong"))
+        wa_res = provider.execute_submission(
+            language="python",
+            source_code="print(99)",
+            test_cases=[{"stdin": "", "expected_output": "42", "is_hidden": False}],
+        )
+        assert wa_res.status == "wrong_answer"
+
+        monkeypatch.setattr(subprocess, "run", make_fake("runtime_err"))
+        rt_res = provider.execute_submission(
+            language="python",
+            source_code="1/0",
+            test_cases=[{"stdin": "", "expected_output": "42", "is_hidden": False}],
+        )
+        assert rt_res.status == "runtime_error"
+        assert "ZeroDivisionError" in rt_res.test_results[0]["error"]
+
+        monkeypatch.setattr(subprocess, "run", make_fake("oom"))
+        oom_res = provider.execute_submission(
+            language="python",
+            source_code="x = 'a' * 10**9",
+            test_cases=[{"stdin": "", "expected_output": "42", "is_hidden": False}],
+        )
+        assert oom_res.status == "memory_limit_exceeded"
+
+        monkeypatch.setattr(subprocess, "run", make_fake("excessive"))
+        ex_res = provider.execute_submission(
+            language="javascript",
+            source_code="console.log('X'.repeat(9000))",
+            test_cases=[{"stdin": "", "expected_output": "42", "is_hidden": False}],
+        )
+        assert ex_res.status == "runtime_error"
+        assert "Excessive output" in ex_res.test_results[0]["error"]
+
+        monkeypatch.setattr(subprocess, "run", make_fake("timeout"))
+        to_res = provider.execute_submission(
+            language="cpp",
+            source_code="while(1);",
+            test_cases=[{"stdin": "", "expected_output": "42", "is_hidden": False}],
+        )
+        assert to_res.status == "time_limit_exceeded"
+        assert to_res.test_results[0]["timed_out"] is True

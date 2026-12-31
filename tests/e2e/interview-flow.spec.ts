@@ -111,7 +111,7 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     await expect(page).toHaveURL(/\/dashboard/);
 
     // 2. Upload synthetic PDF resume via API for speed/cleanliness, then select in UI
-    await page.getByRole("link", { name: "Resumes", exact: true }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Resumes", exact: true }).click();
     await expect(page).toHaveURL(/\/resumes/);
     await page.locator("#resume-file-input").setInputFiles({
       name: "maya_lin_resume.pdf",
@@ -127,7 +127,7 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     });
 
     // 3. Configure Technical interview with Technical Interviewer persona
-    await page.getByRole("link", { name: "Interviews", exact: true }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Interviews", exact: true }).click();
     await expect(page).toHaveURL(/\/interviews/);
     await page.getByRole("link", { name: "New Interview" }).click();
     await expect(page).toHaveURL(/\/interviews\/new/);
@@ -206,7 +206,7 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     expect(completedText.toLowerCase()).not.toContain("<think>");
 
     // Verify Interview History page displays Historical Performance & Trends
-    await page.getByRole("link", { name: "Interviews", exact: true }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Interviews", exact: true }).click();
     await expect(page.getByTestId("performance-history-panel")).toBeVisible({ timeout: 20000 });
 
     // 9. Verify another user cannot access this session or its Phase 5 evaluation report
@@ -225,7 +225,7 @@ test.describe("InterviewX AI Phase 3 Live Dynamic AI Interview Flow", () => {
     expect(crossUserEval.status()).toBe(404);
 
     // Clean up uploaded resume via Resumes page
-    await page.getByRole("link", { name: "Resumes", exact: true }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Resumes", exact: true }).click();
     await page.getByRole("button", { name: /Delete maya_lin_resume\.pdf/i }).click();
     await page.getByRole("button", { name: "Confirm Delete" }).click();
     await expect(page.getByText(/maya_lin_resume\.pdf/i)).toHaveCount(0);

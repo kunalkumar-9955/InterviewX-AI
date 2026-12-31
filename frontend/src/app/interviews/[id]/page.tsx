@@ -68,16 +68,20 @@ export default function InterviewRoomPage() {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [selectedPolicyCode, setSelectedPolicyCode] = useState<string>("voice-interview-standard");
   const [isMutatingProctoring, setIsMutatingProctoring] = useState(false);
+  const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
   const autostartTriggeredRef = useRef(false);
   const proctoringHydratedRef = useRef(false);
+  const redirectedToResultsRef = useRef(false);
 
   const voice = useVoiceInterview({
     sessionId,
     session,
     onSessionUpdate: (updated) => {
       setSession(updated);
-      setAutostartPending(false);
-      setIsMutatingStatus(false);
+      if (updated.status !== "draft") {
+        setAutostartPending(false);
+        setIsMutatingStatus(false);
+      }
       setIsSubmittingAnswer(false);
     },
     onErrorMessage: (msg) => {
@@ -93,9 +97,11 @@ export default function InterviewRoomPage() {
     interviewSessionId: sessionId ?? null,
     policyCode: selectedPolicyCode,
     enableCamera:
-      selectedPolicyCode === "strict-camera-mic" ||
-      Boolean(session?.proctoring_summary?.policy_code === "strict-camera-mic") ||
-      true,
+      selectedPolicyCode !== "voice-interview-standard" ||
+      Boolean(
+        session?.proctoring_summary?.policy_code &&
+          session.proctoring_summary.policy_code !== "voice-interview-standard"
+      ),
     enableAudio: true,
     externalAudioStream: voice.activeMicStream,
     suppressAudioDuringAiSpeech: voice.isAiSpeaking,
@@ -135,11 +141,14 @@ export default function InterviewRoomPage() {
     if (autostartTriggeredRef.current || typeof window === "undefined") return;
     const key = `ivx_autostart_${sessionId}`;
     if (window.sessionStorage.getItem(key) === "1") {
-      autostartTriggeredRef.current = true;
-      window.sessionStorage.removeItem(key);
       setAutostartPending(true);
       setIsMutatingStatus(true);
-      void voice.startInterviewVoice();
+      void voice.startInterviewVoice().then((sent) => {
+        if (sent) {
+          autostartTriggeredRef.current = true;
+          window.sessionStorage.removeItem(key);
+        }
+      });
     }
   }, [session, sessionId, voice]);
 
@@ -147,6 +156,8 @@ export default function InterviewRoomPage() {
   useEffect(() => {
     if (!sessionId || !session) return;
     if (session.status === "completed" || session.status === "cancelled") {
+      if (redirectedToResultsRef.current) return;
+      redirectedToResultsRef.current = true;
       void proctoring.completeMonitoring();
       void voice.exitFullscreen();
       router.replace(`/interviews/${sessionId}/results`);
@@ -170,6 +181,7 @@ export default function InterviewRoomPage() {
     if (proctoring.session?.consent_status === "accepted") {
       const startedProctor = await proctoring.startMonitoring(false);
       if (!startedProctor || startedProctor.status !== "active") {
+        void voice.exitFullscreen();
         setTurnError(
           proctoring.errorMessage ||
             "Required proctoring permissions are unavailable for the selected policy."
@@ -194,6 +206,49 @@ export default function InterviewRoomPage() {
       toast.error(message);
     } finally {
       setIsMutatingStatus(false);
+    }
+  }
+
+  async function handleTestSpeaker() {
+    if (typeof window === "undefined") return;
+    unlockSharedAudioOutput();
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) {
+      toast.error("Speaker audio playback is unavailable in this browser.");
+      return;
+    }
+    setIsTestingSpeaker(true);
+    try {
+      const ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+      const now = ctx.currentTime;
+      const playNote = (freq: number, startOffset: number, duration: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + startOffset + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+      playNote(523.25, 0, 0.16);
+      playNote(659.25, 0.18, 0.22);
+      toast.success("Played speaker test chime. Confirm you can hear it cleanly.");
+      window.setTimeout(() => {
+        void ctx.close().catch(() => {});
+        setIsTestingSpeaker(false);
+      }, 480);
+    } catch {
+      setIsTestingSpeaker(false);
+      toast.error("Unable to play speaker test audio. Check system volume or browser autoplay settings.");
     }
   }
 
@@ -545,8 +600,37 @@ export default function InterviewRoomPage() {
                         <Mic className="h-3.5 w-3.5" aria-hidden="true" />
                         {voice.isMicTesting ? "Stop Mic Test" : "Test Microphone"}
                       </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isTestingSpeaker}
+                        onClick={() => void handleTestSpeaker()}
+                      >
+                        <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isTestingSpeaker ? "Playing Chime..." : "Test Speaker"}
+                      </Button>
                     </div>
                   </div>
+
+                  {voice.micPermission === "denied" || voice.micPermission === "unsupported" ? (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200"
+                    >
+                      <p className="font-medium">
+                        {voice.micPermission === "denied"
+                          ? "Microphone permission was denied."
+                          : "Microphone capture is not supported in this browser."}
+                      </p>
+                      <p className="mt-1 opacity-90">
+                        To enable voice input, click the site settings/lock icon in your browser
+                        address bar, allow Microphone access, and select &ldquo;Check Mic &amp;
+                        Speakers&rdquo; again &mdash; or proceed using the written recovery answer
+                        option during the interview.
+                      </p>
+                    </div>
+                  ) : null}
 
                   {voice.isMicTesting ? (
                     <div className="space-y-1.5 rounded-lg border border-emerald-500/30 bg-slate-950/70 p-3">

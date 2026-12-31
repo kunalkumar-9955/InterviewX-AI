@@ -22,6 +22,7 @@ import { PlacementSchedule } from "@/components/placements/placement-schedule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/hooks/use-auth";
 import { extractApiError } from "@/lib/api-client";
 import { placementsService } from "@/services/placements.service";
 import type { PlacementDriveDetail, PlacementRound } from "@/types/placements";
@@ -29,6 +30,7 @@ import type { PlacementDriveDetail, PlacementRound } from "@/types/placements";
 export default function PlacementDriveOverviewPage() {
   const params = useParams<{ driveId: string }>();
   const router = useRouter();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const driveId = params?.driveId;
 
   const [drive, setDrive] = useState<PlacementDriveDetail | null>(null);
@@ -58,8 +60,9 @@ export default function PlacementDriveOverviewPage() {
   }, [driveId]);
 
   useEffect(() => {
+    if (isAuthLoading || !isAuthenticated) return;
     void loadOverview();
-  }, [loadOverview]);
+  }, [isAuthLoading, isAuthenticated, loadOverview]);
 
   async function handleStartDrive() {
     if (!driveId) return;
@@ -128,7 +131,7 @@ export default function PlacementDriveOverviewPage() {
       <AppShell>
         <div className="mx-auto max-w-5xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button asChild variant="ghost" size="sm" className="text-slate-300">
+            <Button asChild variant="ghost" size="sm">
               <Link href="/placements">
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back to Placement Catalogue
@@ -152,7 +155,7 @@ export default function PlacementDriveOverviewPage() {
                     variant="outline"
                     disabled={isWithdrawing}
                     onClick={() => void handleWithdraw()}
-                    className="border-red-500/40 text-red-300 hover:bg-red-500/10"
+                    className="border-red-500/40 text-red-700 hover:bg-red-500/10 dark:text-red-300"
                   >
                     <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                     Withdraw Drive
@@ -163,21 +166,21 @@ export default function PlacementDriveOverviewPage() {
           </div>
 
           {isLoading ? (
-            <div className="flex items-center gap-2 py-12 text-sm text-slate-400">
-              <Loader2 className="h-5 w-5 animate-spin text-sky-400" aria-hidden="true" />
+            <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
               Loading drive rounds and schedule...
             </div>
           ) : loadError || !drive ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200"
+              className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
               <span>{loadError || "Placement drive not found."}</span>
             </div>
           ) : (
             <>
-              <section className="space-y-3 rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 sm:p-6">
+              <section className="space-y-3 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -197,10 +200,10 @@ export default function PlacementDriveOverviewPage() {
                         {drive.eligibility_details?.practice_label || drive.eligibility_status}
                       </Badge>
                     </div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                       {drive.company_name} &mdash; {drive.role_title}
                     </h1>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-muted-foreground">
                       {drive.resume_filename
                         ? `Attached resume: ${drive.resume_filename}`
                         : "Role-only simulation"}{" "}
@@ -225,15 +228,15 @@ export default function PlacementDriveOverviewPage() {
                 </div>
 
                 {disclaimer ? (
-                  <div className="flex items-start gap-2 rounded-lg border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-slate-300">
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+                  <div className="flex items-start gap-2 rounded-lg border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-foreground/85">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                     <span>{disclaimer}</span>
                   </div>
                 ) : null}
 
                 {drive.eligibility_details?.reasons && drive.eligibility_details.reasons.length > 0 ? (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                     <div>
                       <p className="font-semibold">Eligibility Note</p>
                       <p>{drive.eligibility_details.reasons.join(" ")}</p>
@@ -248,7 +251,7 @@ export default function PlacementDriveOverviewPage() {
                 isAdvancingClock={isAdvancingClock}
               />
 
-              <Card className="bg-slate-900/60">
+              <Card>
                 <CardHeader>
                   <CardTitle>Complete Recruitment Round Pipeline ({rounds.length})</CardTitle>
                   <CardDescription>

@@ -5,6 +5,22 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 
 import { AuthProvider } from "@/providers/auth-provider";
+import { ThemeProvider, useTheme } from "@/providers/theme-provider";
+
+function ThemedToaster() {
+  const { resolvedTheme } = useTheme();
+  return (
+    <Toaster
+      position="bottom-right"
+      duration={3500}
+      richColors
+      theme={resolvedTheme}
+      toastOptions={{
+        className: "border border-border bg-card text-card-foreground",
+      }}
+    />
+  );
+}
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -21,19 +37,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        {children}
-        <Toaster
-          position="top-center"
-          duration={3500}
-          richColors
-          theme="dark"
-          toastOptions={{
-            className: "border border-slate-800 bg-slate-900 text-slate-100",
-          }}
-        />
-      </AuthProvider>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          {children}
+          <ThemedToaster />
+        </AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

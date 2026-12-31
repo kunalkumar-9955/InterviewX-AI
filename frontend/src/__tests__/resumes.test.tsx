@@ -169,11 +169,27 @@ describe("Resume Management & Detail UI", () => {
     expect(screen.getByText("Extracted")).toBeInTheDocument();
     expect(screen.getByText("AI Unavailable")).toBeInTheDocument();
 
+    // Wait for empty state or list -> test empty state separately below
     // Unsupported file validation
     const fileInput = screen.getByLabelText(/select resume file/i) as HTMLInputElement;
     const badFile = new File(["plain text"], "notes.txt", { type: "text/plain" });
     await user.upload(fileInput, badFile);
     expect(await screen.findByRole("alert")).toHaveTextContent(/unsupported file format/i);
+
+    // Valid upload shows inline success banner
+    const uploadSpy = vi.spyOn(resumeService, "uploadResume").mockResolvedValue({
+      ...sampleResumeDetail,
+      id: "resume-2",
+      original_filename: "valid_resume.pdf",
+    });
+    const okFile = new File(["%PDF-1.4"], "valid_resume.pdf", { type: "application/pdf" });
+    await user.upload(fileInput, okFile);
+    expect(screen.getByText("valid_resume.pdf")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /upload & extract resume/i }));
+    await waitFor(() => expect(uploadSpy).toHaveBeenCalled());
+    expect(
+      await screen.findByText(/valid_resume\.pdf uploaded and processed/i)
+    ).toBeInTheDocument();
 
     // Delete confirmation
     await user.click(screen.getByRole("button", { name: /delete priya_resume\.pdf/i }));
@@ -183,6 +199,19 @@ describe("Resume Management & Detail UI", () => {
     await waitFor(() => {
       expect(deleteSpy).toHaveBeenCalledWith("resume-1");
     });
+  });
+
+  it("renders empty resume state cleanly when user has no resumes", async () => {
+    vi.spyOn(resumeService, "listResumes").mockResolvedValue([]);
+    vi.spyOn(resumeService, "getAIStatus").mockResolvedValue({
+      provider_name: "ollama",
+      model_name: "qwen3:4b",
+      available: true,
+      message: "Ready",
+    });
+
+    renderAuthenticated(<ResumesPage />);
+    expect(await screen.findByText(/no resumes uploaded yet/i)).toBeInTheDocument();
   });
 
   it("displays API load errors gracefully on resumes page", async () => {

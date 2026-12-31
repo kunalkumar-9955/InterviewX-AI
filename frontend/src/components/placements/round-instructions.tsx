@@ -9,7 +9,7 @@ import type { PlacementRound } from "@/types/placements";
 
 export function RoundInstructions({ round }: { round: PlacementRound }) {
   return (
-    <Card className="bg-slate-900/60">
+    <Card>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">
@@ -24,26 +24,24 @@ export function RoundInstructions({ round }: { round: PlacementRound }) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-2 text-xs text-slate-300">
-        <p className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+      <CardContent className="space-y-2 text-xs text-muted-foreground">
+        <p className="flex items-start gap-2 text-foreground/85">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span>
             Answers auto-save periodically and cannot be modified after submission or server timer
             expiration.
           </span>
         </p>
         {round.negative_marking_ratio > 0 ? (
-          <p className="flex items-start gap-2 text-amber-200">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+          <p className="flex items-start gap-2 text-amber-700 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <span>
               Negative marking applies: incorrect answers deduct{" "}
               {round.negative_marking_ratio * 100}% of question marks.
             </span>
           </p>
         ) : null}
-        {round.preparation_guidance ? (
-          <p className="text-slate-400">{round.preparation_guidance}</p>
-        ) : null}
+        {round.preparation_guidance ? <p>{round.preparation_guidance}</p> : null}
       </CardContent>
     </Card>
   );

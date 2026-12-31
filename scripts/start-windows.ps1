@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param()
+param(
+    [switch]$NoBrowser = $false
+)
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -137,6 +139,48 @@ if ($NodeExe -and (Test-Path $NextBin)) {
     $FrontendArgs = "/c npm.cmd run dev -- -H 127.0.0.1 -p 3000"
 }
 
+function Resolve-ChromeExecutable {
+    foreach ($regPath in @(
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
+        "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+    )) {
+        try {
+            $val = (Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue).'(default)'
+            if ($val -and (Test-Path $val)) { return $val }
+        } catch {}
+    }
+    foreach ($candidate in @(
+        (Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "Google\Chrome\Application\chrome.exe"),
+        (Join-Path $env:LOCALAPPDATA "Google\Chrome\Application\chrome.exe")
+    )) {
+        if ($candidate -and (Test-Path $candidate)) { return $candidate }
+    }
+    $cmd = Get-Command "chrome.exe" -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+function Open-ApplicationBrowser {
+    param([string]$Url)
+    $chrome = Resolve-ChromeExecutable
+    if ($chrome) {
+        Start-Process -FilePath $chrome -ArgumentList $Url | Out-Null
+        Write-PrefixedLog -Prefix "SYSTEM" -Line "Opened Google Chrome at $Url" -Color Green
+    } else {
+        Start-Process -FilePath $Url | Out-Null
+        Write-PrefixedLog -Prefix "SYSTEM" -Line "Google Chrome not found; opened system default browser at $Url" -Color Yellow
+    }
+}
+
+Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
+$httpClient = New-Object System.Net.Http.HttpClient
+$httpClient.Timeout = [TimeSpan]::FromSeconds(5)
+$skipAutoBrowser = $NoBrowser -or ($env:INTERVIEWX_NO_BROWSER -eq "1")
+$browserOpened = $false
+$frontendProbeTask = $null
+$nextProbeAtUtc = [DateTime]::UtcNow.AddMilliseconds(400)
+
 $backendProc = $null
 $frontendProc = $null
 $exitCode = 0
@@ -211,6 +255,39 @@ try {
             break
         }
 
+        if (-not $skipAutoBrowser -and -not $browserOpened -and -not $backendProc.HasExited -and -not $frontendProc.HasExited) {
+            if ($null -ne $frontendProbeTask -and $frontendProbeTask.IsCompleted) {
+                $probeOk = $false
+                try {
+                    if ($frontendProbeTask.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
+                        $statusNum = [int]$frontendProbeTask.Result.StatusCode
+                        $frontendProbeTask.Result.Dispose()
+                        if ($statusNum -ge 200 -and $statusNum -lt 400) {
+                            $probeOk = $true
+                        }
+                    }
+                } catch {}
+                $frontendProbeTask = $null
+                if ($probeOk) {
+                    $browserOpened = $true
+                    Open-ApplicationBrowser -Url "http://localhost:3000"
+                } else {
+                    $nextProbeAtUtc = [DateTime]::UtcNow.AddMilliseconds(500)
+                }
+            } elseif ($null -eq $frontendProbeTask -and [DateTime]::UtcNow -ge $nextProbeAtUtc) {
+                $feListening = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
+                if ($feListening) {
+                    try {
+                        $frontendProbeTask = $httpClient.GetAsync("http://127.0.0.1:3000/")
+                    } catch {
+                        $nextProbeAtUtc = [DateTime]::UtcNow.AddMilliseconds(500)
+                    }
+                } else {
+                    $nextProbeAtUtc = [DateTime]::UtcNow.AddMilliseconds(500)
+                }
+            }
+        }
+
         if ($backendProc.HasExited -or $frontendProc.HasExited) {
             # Brief drain window so final error lines are emitted before exiting
             Start-Sleep -Milliseconds 200
@@ -257,6 +334,7 @@ try {
         }
     }
 } finally {
+    if ($null -ne $httpClient) { $httpClient.Dispose() }
     Stop-OwnedProcessTree -Process $backendProc -Label "Backend"
     Stop-OwnedProcessTree -Process $frontendProc -Label "Frontend"
     Remove-Item $BackendPidFile, $FrontendPidFile, $SupervisorPidFile, $StopSignalFile -Force -ErrorAction SilentlyContinue

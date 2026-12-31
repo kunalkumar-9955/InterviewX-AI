@@ -132,8 +132,8 @@ export function AssessmentRunner({
 
   if (!currentItem) {
     return (
-      <Card className="bg-slate-900/60">
-        <CardContent className="p-6 text-sm text-slate-400">
+      <Card>
+        <CardContent className="p-6 text-sm text-muted-foreground">
           No assessment questions loaded for this round.
         </CardContent>
       </Card>
@@ -147,10 +147,10 @@ export function AssessmentRunner({
 
   return (
     <div className="space-y-4" data-testid="assessment-runner">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/75 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
         <div>
-          <p className="text-sm font-semibold text-slate-100">{title}</p>
-          <p className="text-xs text-slate-400">
+          <p className="text-sm font-semibold text-foreground">{title}</p>
+          <p className="text-xs text-muted-foreground">
             Answered {answeredCount} of {items.length} &bull;{" "}
             {isSaving ? "Saving answer..." : "All edits synced"}
           </p>
@@ -185,7 +185,7 @@ export function AssessmentRunner({
           aria-label="Confirm round submission"
           className="flex flex-col gap-3 rounded-xl border border-sky-500/40 bg-sky-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"
         >
-          <p className="text-xs text-slate-200">
+          <p className="text-xs text-foreground">
             Submit {answeredCount} answered out of {items.length} questions? You cannot modify
             answers once submitted.
           </p>
@@ -225,12 +225,12 @@ export function AssessmentRunner({
               onClick={() => setCurrentIdx(idx)}
               className={`h-8 min-w-8 rounded-md border px-2 text-xs font-medium transition-colors ${
                 active
-                  ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                  ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200"
                   : flagged
-                    ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
+                    ? "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                     : answered
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                      : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700"
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      : "border-border bg-card text-muted-foreground hover:border-sky-500/40"
               }`}
             >
               {idx + 1}
@@ -241,7 +241,7 @@ export function AssessmentRunner({
       </div>
 
       {/* Active Question Card */}
-      <Card className="bg-slate-900/60">
+      <Card>
         <CardHeader className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -262,7 +262,7 @@ export function AssessmentRunner({
               onClick={() =>
                 void handleAnswerChange(q.id, currentAnswer, !isMarked)
               }
-              className={isMarked ? "text-amber-300" : "text-slate-400"}
+              className={isMarked ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}
             >
               <Flag className="h-3.5 w-3.5" aria-hidden="true" />
               {isMarked ? "Marked for Review" : "Mark for Review"}
@@ -270,7 +270,7 @@ export function AssessmentRunner({
           </div>
           <CardTitle
             data-testid="assessment-question-prompt"
-            className="text-base font-medium leading-relaxed text-slate-100"
+            className="text-base font-medium leading-relaxed text-foreground"
           >
             {q.prompt}
           </CardTitle>
@@ -278,7 +278,7 @@ export function AssessmentRunner({
 
         <CardContent className="space-y-4">
           {q.code_snippet ? (
-            <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-sky-200">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-slate-900 p-3.5 font-mono text-xs text-sky-100 dark:bg-slate-950">
               <code>{q.code_snippet}</code>
             </pre>
           ) : null}
@@ -296,16 +296,16 @@ export function AssessmentRunner({
                     onClick={() => void handleAnswerChange(q.id, { key: opt.key })}
                     className={`flex w-full items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left text-sm transition-colors ${
                       selected
-                        ? "border-sky-500 bg-sky-500/15 text-slate-100"
-                        : "border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700"
+                        ? "border-sky-500 bg-sky-500/10 text-foreground"
+                        : "border-border bg-muted/35 text-foreground/85 hover:border-sky-500/40"
                     }`}
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-700 text-xs font-semibold">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border bg-background text-xs font-semibold">
                       {opt.key}
                     </span>
                     <span>{opt.label}</span>
                     {selected ? (
-                      <CheckCircle2 className="ml-auto h-4 w-4 text-sky-400" aria-hidden="true" />
+                      <CheckCircle2 className="ml-auto h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                     ) : null}
                   </button>
                 );
@@ -333,11 +333,11 @@ export function AssessmentRunner({
                     onClick={toggleKey}
                     className={`flex w-full items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left text-sm transition-colors ${
                       checked
-                        ? "border-sky-500 bg-sky-500/15 text-slate-100"
-                        : "border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700"
+                        ? "border-sky-500 bg-sky-500/10 text-foreground"
+                        : "border-border bg-muted/35 text-foreground/85 hover:border-sky-500/40"
                     }`}
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-700 text-xs font-semibold">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border bg-background text-xs font-semibold">
                       {opt.key}
                     </span>
                     <span>{opt.label}</span>

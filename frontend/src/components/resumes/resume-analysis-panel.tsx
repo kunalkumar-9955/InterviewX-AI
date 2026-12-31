@@ -23,11 +23,11 @@ export function ResumeAnalysisPanel({
   const status = analysis?.status ?? "pending";
 
   return (
-    <Card className="bg-slate-900/60">
+    <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Sparkles className="h-4 w-4 text-sky-400" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <CardTitle>AI Resume Analysis</CardTitle>
             <Badge variant="outline">AI-Generated Recommendations</Badge>
             <AnalysisStatusBadge status={status} />
@@ -55,8 +55,8 @@ export function ResumeAnalysisPanel({
 
       <CardContent>
         {status !== "completed" || !analysis ? (
-          <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
+          <div className="flex items-start gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-medium">
                 {status === "unavailable"
@@ -65,12 +65,12 @@ export function ResumeAnalysisPanel({
                     ? "AI analysis could not be validated"
                     : "AI analysis is pending"}
               </p>
-              <p className="text-xs text-amber-100/80">
+              <p className="text-xs opacity-90">
                 {analysis?.error_message ||
                   "Deterministic resume extraction completed. Start a local Ollama model or retry when an AI provider is available."}
               </p>
               {analysis?.provider_name ? (
-                <p className="text-xs text-amber-200/70">
+                <p className="text-xs opacity-80">
                   Configured provider: {analysis.provider_name}
                   {analysis.model_name ? ` (${analysis.model_name})` : ""}
                 </p>
@@ -79,51 +79,51 @@ export function ResumeAnalysisPanel({
           </div>
         ) : (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span>
-                Provider: <strong className="text-slate-200">{analysis.provider_name}</strong>
+                Provider: <strong className="text-foreground">{analysis.provider_name}</strong>
               </span>
               {analysis.model_name ? (
                 <span>
-                  &bull; Model: <strong className="text-slate-200">{analysis.model_name}</strong>
+                  &bull; Model: <strong className="text-foreground">{analysis.model_name}</strong>
                 </span>
               ) : null}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4 sm:col-span-2">
-                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-border bg-muted/35 p-4 sm:col-span-2">
+                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Resume Summary
                 </h4>
-                <p className="text-sm leading-relaxed text-slate-200">{analysis.summary}</p>
+                <p className="text-sm leading-relaxed text-foreground">{analysis.summary}</p>
               </div>
 
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-border bg-muted/35 p-4">
+                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Technical Skill Analysis
                 </h4>
-                <p className="text-sm text-slate-300">{analysis.technical_skill_analysis}</p>
+                <p className="text-sm text-foreground/85">{analysis.technical_skill_analysis}</p>
               </div>
 
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-border bg-muted/35 p-4">
+                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Experience Relevance
                 </h4>
-                <p className="text-sm text-slate-300">{analysis.experience_relevance}</p>
+                <p className="text-sm text-foreground/85">{analysis.experience_relevance}</p>
               </div>
 
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-border bg-muted/35 p-4">
+                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Project Presentation Quality
                 </h4>
-                <p className="text-sm text-slate-300">{analysis.project_presentation_quality}</p>
+                <p className="text-sm text-foreground/85">{analysis.project_presentation_quality}</p>
               </div>
 
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="rounded-lg border border-border bg-muted/35 p-4">
+                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Education Summary
                 </h4>
-                <p className="text-sm text-slate-300">{analysis.education_summary}</p>
+                <p className="text-sm text-foreground/85">{analysis.education_summary}</p>
               </div>
             </div>
 
@@ -139,19 +139,19 @@ export function ResumeAnalysisPanel({
               ).map(([title, items]) => (
                 <div
                   key={title}
-                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-4"
+                  className="rounded-lg border border-border bg-muted/35 p-4"
                 >
-                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {title}
                   </h4>
                   {items && items.length > 0 ? (
-                    <ul className="list-disc space-y-1.5 pl-4 text-sm text-slate-300">
+                    <ul className="list-disc space-y-1.5 pl-4 text-sm text-foreground/85">
                       {items.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-xs text-slate-500">None noted.</p>
+                    <p className="text-xs text-muted-foreground">None noted.</p>
                   )}
                 </div>
               ))}

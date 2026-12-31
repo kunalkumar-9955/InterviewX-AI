@@ -520,6 +520,12 @@ class CodingSubmission(TimeStampedModel):
     class ExecutionStatus(models.TextChoices):
         EXECUTION_UNAVAILABLE = "execution_unavailable", "Sandbox Execution Unavailable"
         SANDBOX_ERROR = "sandbox_error", "Sandbox Error"
+        ACCEPTED = "accepted", "Accepted"
+        WRONG_ANSWER = "wrong_answer", "Wrong Answer"
+        COMPILATION_ERROR = "compilation_error", "Compilation Error"
+        RUNTIME_ERROR = "runtime_error", "Runtime Error"
+        TIME_LIMIT_EXCEEDED = "time_limit_exceeded", "Time Limit Exceeded"
+        MEMORY_LIMIT_EXCEEDED = "memory_limit_exceeded", "Memory Limit Exceeded"
         PASSED = "passed", "Passed"
         FAILED = "failed", "Failed"
 

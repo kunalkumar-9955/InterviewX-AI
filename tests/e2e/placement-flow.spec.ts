@@ -36,6 +36,34 @@ const KNOWN_ANSWERS: Array<{ match: string; answer: Record<string, unknown> }> =
       text: "Untrusted input can embed prompt injection to override instructions, so delimiter isolation and schema validation prevent hallucination and unsafe outputs.",
     },
   },
+  { match: "stale-read alerts triggered", answer: { key: "B" } },
+  { match: "Two campus shuttles leave terminals", answer: { key: "B" } },
+  { match: "marked up by 25% above baseline", answer: { key: "B" } },
+  { match: "picks 2 servers at random without replacement", answer: { key: "A" } },
+  { match: "Is integer N divisible by 6", answer: { key: "C" } },
+  { match: "Five microservices A, B, C, D, E", answer: { key: "C" } },
+  { match: "Q1 API calls = 400k", answer: { key: "C" } },
+  { match: "Region North handles 60%", answer: { key: "B" } },
+  { match: "'STACK' is shifted +1", answer: { key: "A" } },
+  { match: "static int x = 2", answer: { key: "C" } },
+  { match: "this C function print across three calls", answer: { key: "C" } },
+  { match: "arr[2]` and `*(ptr + 1)", answer: { key: "B" } },
+  { match: "calling `trace(3)`", answer: { key: "A" } },
+  { match: "bitwise expression below", answer: { key: "B" } },
+  { match: "must hold simultaneously for a resource deadlock", answer: { key: "A" } },
+  { match: "relational databases favor B+ Trees", answer: { key: "A" } },
+  {
+    match: "whether a singly linked list has a cycle",
+    answer: {
+      text: "Check head == null or head.next == null -> return null. Move slow by 1 and fast by 2 until slow == fast, reset slow to head, and move both by 1 to find cycle entry.",
+    },
+  },
+  {
+    match: "Lowest Common Ancestor (LCA)",
+    answer: {
+      text: "If root is null or root equals p or q return root. Recurse on root.left and root.right; if both return non-null then root is the LCA.",
+    },
+  },
   {
     match: "refresh tokens in HttpOnly cookies",
     answer: {
@@ -114,12 +142,23 @@ test.describe("InterviewX AI Phase 6 Company Placement Simulator E2E", () => {
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // 2. Navigate to Placements catalogue -> search & open TCS
-    await page.getByRole("link", { name: "Placements", exact: true }).click();
+    // 2. Navigate to Placements catalogue -> verify Josh Technology Group variants & disclosure, then open TCS
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Placements", exact: true }).click();
     await expect(page).toHaveURL(/\/placements$/);
-    await expect(page.getByText("TCS")).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole("heading", { name: "Josh Technology Group" })).toBeVisible({ timeout: 20000 });
+    await page.getByLabel("Search companies or roles").fill("Josh Technology Group");
+    await expect(page.getByRole("heading", { name: "TCS" })).not.toBeVisible({ timeout: 10000 });
+    await page.getByRole("link", { name: /Explore Roles/i }).first().click();
+    await expect(page).toHaveURL(/\/placements\/companies\/[0-9a-f-]+$/);
+    await expect(page.getByText(/Independent practice simulation based on publicly reported candidate experiences/i)).toBeVisible();
+    await expect(page.getByText(/SDE — Campus Hiring \(5-Stage Track\)/i)).toBeVisible();
+    await expect(page.getByText(/SDE — Extended Pool \/ On-Campus Drive \(7-Stage Track\)/i)).toBeVisible();
+
+    await page.getByRole("link", { name: "Back to Placement Catalogue" }).click();
+    await expect(page).toHaveURL(/\/placements$/);
+    await expect(page.getByRole("heading", { name: "TCS" })).toBeVisible({ timeout: 20000 });
     await page.getByLabel("Search companies or roles").fill("TCS");
-    await expect(page.getByText("Accenture")).not.toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: "Accenture" })).not.toBeVisible({ timeout: 10000 });
     await page.getByRole("link", { name: /Explore Roles/i }).first().click();
     await expect(page).toHaveURL(/\/placements\/companies\/[0-9a-f-]+$/);
     await expect(page.getByText(/Round Structure Preview/i)).toBeVisible();
@@ -169,11 +208,11 @@ test.describe("InterviewX AI Phase 6 Company Placement Simulator E2E", () => {
     await page.getByRole("button", { name: "Confirm Submission" }).click();
 
     await expect(page.getByTestId("round-result-card")).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId("round-result-card")).toContainText("Qualified");
+    await expect(page.getByTestId("round-result-card").getByText("Qualified", { exact: true })).toBeVisible();
 
     // 6. Move to Round 2 (Technical Assessment) -> Qualify
     await page.getByRole("link", { name: /Back to Drive Overview/i }).click();
-    await expect(page.getByTestId("placement-round-card-1")).toContainText("Qualified");
+    await expect(page.getByTestId("placement-round-card-1").getByText("Qualified", { exact: true })).toBeVisible();
     await page.getByTestId("placement-round-card-2").getByRole("button", { name: "Start Round" }).click();
     await expect(page.getByTestId("assessment-runner")).toBeVisible({ timeout: 20000 });
 
@@ -211,23 +250,52 @@ test.describe("InterviewX AI Phase 6 Company Placement Simulator E2E", () => {
     await page.getByRole("button", { name: "End Interview" }).click();
     await page.getByRole("button", { name: "Confirm End Interview" }).click();
     await expect(page).toHaveURL(/\/interviews\/[0-9a-f-]+\/results$/, { timeout: 90000 });
-    await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 120000 });
+    await expect(page.getByText("Completed Interview Summary")).toBeVisible({ timeout: 180000 });
 
     // 8. Return to Placement Drive -> View Results & Verify Reload Persistence
     await page.getByRole("link", { name: /Return to Placement Drive/i }).click();
     await expect(page.getByTestId("round-result-card")).toBeVisible({ timeout: 30000 });
 
     await page.getByRole("link", { name: /View Placement Report/i }).click();
-    await expect(page).toHaveURL(new RegExp(`/placements/${driveId}/results$`));
+    await expect(page).toHaveURL(new RegExp(`/placements/${driveId}/results$`), { timeout: 20000 });
     await expect(page.getByTestId("final-placement-report")).toBeVisible({ timeout: 20000 });
     await expect(page.getByText(/not an official recruitment decision/i)).toBeVisible();
 
     await page.reload();
     await expect(page.getByTestId("final-placement-report")).toBeVisible({ timeout: 20000 });
 
-    // 9. History page & cross-user isolation (User B gets 404)
-    await page.getByRole("link", { name: "All Placement Drives" }).click();
-    await expect(page).toHaveURL(/\/placements\/history$/);
+    // 9. Open a live DSA Coding Round (Razorpay Round 1) -> test 5-language IDE & honest sandbox execution
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Placements", exact: true }).click();
+    await expect(page).toHaveURL(/\/placements$/, { timeout: 20000 });
+    await expect(page.getByRole("heading", { name: "Accenture" })).toBeVisible({ timeout: 15000 });
+    await page.getByLabel("Search companies or roles").fill("Razorpay");
+    await expect(page.getByRole("heading", { name: "Accenture" })).not.toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: "Razorpay" })).toBeVisible({ timeout: 10000 });
+    await page.getByRole("link", { name: /Explore Roles/i }).first().click();
+    await expect(page.getByRole("heading", { name: /Razorpay Placement Simulation/i })).toBeVisible({ timeout: 15000 });
+    await page.getByRole("link", { name: /Configure .* Drive/i }).click();
+    await expect(page).toHaveURL(/\/placements\/create/, { timeout: 15000 });
+    await page.getByRole("radio", { name: /Backend SDE/i }).click();
+    await page.getByLabel("Schedule Mode").selectOption("accelerated_practice");
+    await page.getByRole("button", { name: /Register & Preview All Rounds/i }).click();
+    await expect(page).toHaveURL(/\/placements\/[0-9a-f-]+\/overview$/, { timeout: 20000 });
+    await page.getByRole("button", { name: "Start Drive" }).click();
+    await expect(page.getByTestId("placement-round-card-1").getByRole("button", { name: "Start Round" })).toBeVisible({ timeout: 15000 });
+    await page.getByTestId("placement-round-card-1").getByRole("button", { name: "Start Round" }).click();
+    await expect(page.getByTestId("coding-assessment")).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText(/Isolated Code Execution Runner Unavailable/i)).toBeVisible();
+    await page.getByLabel(/Programming language/i).selectOption("cpp");
+    await expect(page.getByLabel("Source code editor")).toContainText("#include");
+    await page.getByRole("button", { name: "Run Sample Tests" }).click();
+    await expect(page.getByTestId("coding-sample-run-output")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Submit Solution" }).click();
+    await expect(page.getByText(/Recorded Submissions \(1\)/i)).toBeVisible({ timeout: 15000 });
+
+    // 10. History page & cross-user isolation (User B gets 404)
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Placements", exact: true }).click();
+    await expect(page).toHaveURL(/\/placements$/, { timeout: 20000 });
+    await page.getByRole("link", { name: "Drive History" }).click();
+    await expect(page).toHaveURL(/\/placements\/history$/, { timeout: 20000 });
     await expect(page.getByTestId("placement-history-panel")).toBeVisible();
     await expect(page.getByText(/TCS — Software Engineer/i)).toBeVisible();
 

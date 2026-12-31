@@ -9,10 +9,21 @@ from apps.placements.models import (
     CompanyRole,
     RecruitmentRoundTemplate,
 )
+from apps.placements.services.question_bank_seed import (
+    APTITUDE_ADDITIONS,
+    TECHNICAL_ADDITIONS,
+    UPGRADED_CODING_PROBLEMS,
+)
 
 AFFILIATION_DISCLAIMER = (
     "Illustrative placement simulation based on publicly available campus and hiring patterns. "
     "InterviewX AI is not officially affiliated with or endorsed by this company."
+)
+
+JTG_DISCLAIMER = (
+    "Independent practice simulation based on publicly reported candidate experiences. "
+    "Actual company hiring processes may vary. InterviewX AI is not officially affiliated with "
+    "Josh Technology Group."
 )
 
 SEED_VERIFIED_DATE = date(2026, 12, 29)
@@ -375,6 +386,160 @@ COMPANY_SPECS = [
             },
         ],
     },
+    {
+        "name": "Josh Technology Group",
+        "slug": "josh-technology-group",
+        "industry": "Product Engineering & Digital Systems",
+        "company_category": Company.Category.ENTERPRISE,
+        "official_website": "https://joshtechnologygroup.com/",
+        "description": (
+            "Engineering-focused technology firm known for multi-stage campus drives testing C output "
+            "tracing, written pseudo-code logic, core DSA coding, and deep technical problem solving."
+        ),
+        "source_type": CompanyRecruitmentTemplate.SourceType.PUBLIC_CAMPUS_PATTERN,
+        "source_reference": (
+            "Aggregated candidate-reported Josh Technology Group campus & pool hiring experiences "
+            "(publicly discussed across developer forums & campus placement blogs)"
+        ),
+        "verification_status": CompanyRecruitmentTemplate.VerificationStatus.VERIFIED_PUBLIC,
+        "affiliation_disclaimer": JTG_DISCLAIMER,
+        "roles": [
+            {
+                "title": "SDE — Campus Hiring (5-Stage Track)",
+                "slug": "sde-campus-5-stage",
+                "description": (
+                    "Core entry-level SDE pipeline combining objective CS/C-output MCQ, written "
+                    "subjective pseudo-code, DSA coding, technical interview, and HR evaluation."
+                ),
+                "experience_level": CompanyRole.ExperienceLevel.ENTRY,
+                "required_skills": ["C", "C++", "Data Structures", "OOP", "DBMS", "Operating Systems"],
+                "preferred_skills": ["Problem Solving", "SQL", "Algorithms"],
+                "technical_topics": ["C Output Tracing", "Subjective Logic", "Arrays & Trees", "DBMS", "OS"],
+                "aptitude_requirements": {"quantitative": False, "logical_reasoning": True, "verbal": False},
+                "interview_focus_areas": [
+                    "Dry-run edge cases",
+                    "Linked lists & binary trees",
+                    "Pointer & memory fundamentals",
+                    "Time/space optimization",
+                ],
+                "rounds": "jtg_campus_5",
+            },
+            {
+                "title": "SDE — Extended Pool / On-Campus Drive (7-Stage Track)",
+                "slug": "sde-extended-7-stage",
+                "description": (
+                    "Multi-elimination campus/pool variant adding aptitude & reasoning screening, two "
+                    "technical interviews (DSA + systems depth), and an advanced coding filter."
+                ),
+                "experience_level": CompanyRole.ExperienceLevel.ENTRY,
+                "required_skills": ["C", "C++", "Java", "Data Structures", "Algorithms", "DBMS", "OS"],
+                "preferred_skills": ["Trees & Stacks", "Graph Traversal", "System Design Basics"],
+                "technical_topics": ["C Output Tracing", "Subjective Logic", "Data Structures", "DBMS", "OS"],
+                "aptitude_requirements": {"quantitative": True, "logical_reasoning": True, "verbal": True},
+                "interview_focus_areas": [
+                    "Monotonic stacks & trees",
+                    "Brute-force to optimal dry-run",
+                    "Core CS & SQL queries",
+                    "Long-term stability & ownership",
+                ],
+                "rounds": "jtg_extended_7",
+            },
+            {
+                "title": "Frontend & Full-Stack Trainee (6-Stage Track)",
+                "slug": "frontend-fullstack-6-stage",
+                "description": (
+                    "UI & full-stack engineering simulation emphasizing analytical screening, web & "
+                    "output tracing MCQs, DSA + JS coding, two technical interviews, and HR review."
+                ),
+                "experience_level": CompanyRole.ExperienceLevel.INTERN,
+                "required_skills": ["JavaScript", "HTML/CSS", "React", "Data Structures", "REST APIs"],
+                "preferred_skills": ["TypeScript", "SQL", "State Management"],
+                "technical_topics": ["Web Development", "C Output Tracing", "Data Structures", "SQL"],
+                "aptitude_requirements": {"quantitative": True, "logical_reasoning": True, "verbal": True},
+                "interview_focus_areas": [
+                    "Browser event loop & async JS",
+                    "DSA on arrays/strings/stacks",
+                    "Component architecture & APIs",
+                ],
+                "rounds": "jtg_frontend_6",
+            },
+        ],
+    },
+    {
+        "name": "Zoho",
+        "slug": "zoho",
+        "industry": "Cloud SaaS & Productivity Suite",
+        "company_category": Company.Category.CLOUD_SAAS,
+        "official_website": "https://www.zoho.com/careers/",
+        "description": "Product-first SaaS organization evaluating general aptitude, C programming output tracing, DSA coding, and hands-on design.",
+        "source_type": CompanyRecruitmentTemplate.SourceType.PUBLIC_CAMPUS_PATTERN,
+        "source_reference": "https://www.zoho.com/careers/",
+        "verification_status": CompanyRecruitmentTemplate.VerificationStatus.ILLUSTRATIVE,
+        "roles": [
+            {
+                "title": "Software Developer",
+                "slug": "software-developer",
+                "description": "Hands-on product engineering focusing on clean algorithmic logic and modular OO design.",
+                "experience_level": CompanyRole.ExperienceLevel.ENTRY,
+                "required_skills": ["C", "C++", "Java", "Data Structures", "OOP"],
+                "preferred_skills": ["Problem Solving", "SQL"],
+                "technical_topics": ["C Output Tracing", "Data Structures", "OOP", "SQL"],
+                "aptitude_requirements": {"quantitative": True, "logical_reasoning": True, "verbal": False},
+                "interview_focus_areas": ["Modular class design", "Algorithmic edge cases", "Low-level debugging"],
+                "rounds": "zoho_5",
+            },
+        ],
+    },
+    {
+        "name": "Razorpay",
+        "slug": "razorpay",
+        "industry": "FinTech & Payments Infrastructure",
+        "company_category": Company.Category.FINTECH,
+        "official_website": "https://razorpay.com/jobs/",
+        "description": "High-reliability FinTech engineering simulation covering backend algorithms, transactional consistency, and system craft.",
+        "source_type": CompanyRecruitmentTemplate.SourceType.PUBLIC_CAMPUS_PATTERN,
+        "source_reference": "https://razorpay.com/jobs/",
+        "verification_status": CompanyRecruitmentTemplate.VerificationStatus.ILLUSTRATIVE,
+        "roles": [
+            {
+                "title": "Backend SDE",
+                "slug": "backend-sde",
+                "description": "Build resilient payment APIs, idempotent transaction workflows, and low-latency data services.",
+                "experience_level": CompanyRole.ExperienceLevel.ENTRY,
+                "required_skills": ["Python", "Java", "Data Structures", "SQL", "REST APIs"],
+                "preferred_skills": ["Concurrency", "Caching", "Idempotency"],
+                "technical_topics": ["Data Structures", "Backend Engineering", "SQL", "Operating Systems"],
+                "aptitude_requirements": {"quantitative": False, "logical_reasoning": True, "verbal": False},
+                "interview_focus_areas": ["Idempotent API design", "Database transactions & locks", "DSA problem solving"],
+                "rounds": "razorpay_4",
+            },
+        ],
+    },
+    {
+        "name": "Atlassian",
+        "slug": "atlassian",
+        "industry": "Developer Tools & Collaboration Cloud",
+        "company_category": Company.Category.PRODUCT_FAANG,
+        "official_website": "https://www.atlassian.com/company/careers",
+        "description": "Team-collaboration software leader emphasizing clean coding, pragmatic data-structure design, and engineering values.",
+        "source_type": CompanyRecruitmentTemplate.SourceType.PUBLIC_CAMPUS_PATTERN,
+        "source_reference": "https://www.atlassian.com/company/careers/resources/interviewing",
+        "verification_status": CompanyRecruitmentTemplate.VerificationStatus.ILLUSTRATIVE,
+        "roles": [
+            {
+                "title": "Software Engineer — Graduate",
+                "slug": "software-engineer-graduate",
+                "description": "Full-stack and backend collaborative cloud services built with clean data structures and testing.",
+                "experience_level": CompanyRole.ExperienceLevel.ENTRY,
+                "required_skills": ["Java", "Python", "JavaScript", "Data Structures", "REST APIs"],
+                "preferred_skills": ["Testing", "System Design", "Git"],
+                "technical_topics": ["Data Structures", "Algorithms", "Backend Engineering", "OOP"],
+                "aptitude_requirements": {"quantitative": False, "logical_reasoning": False, "verbal": False},
+                "interview_focus_areas": ["Code craftsmanship", "Data structure choice", "Atlassian team values"],
+                "rounds": "product_with_coding",
+            },
+        ],
+    },
 ]
 
 
@@ -493,6 +658,441 @@ def _rounds_for_pattern(pattern: str, role_spec: dict) -> list[dict]:
                 "day_offset": 2,
                 "result_delay_minutes": 120,
                 "preparation_guidance": "Walk through code complexity and production trade-offs clearly.",
+            },
+        ]
+    if pattern == "jtg_campus_5":
+        return [
+            {
+                "round_number": 1,
+                "name": "CS Fundamentals & C Output Tracing MCQ",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 45,
+                "question_count": 8,
+                "max_marks": 80.0,
+                "passing_percentage": 55.0,
+                "section_thresholds": {"c_output": 40.0},
+                "negative_marking_ratio": 0.25,
+                "topics": ["C Output Tracing", "Pointers", "OOP", "DBMS", "Operating Systems"],
+                "day_offset": 0,
+                "result_delay_minutes": 0,
+                "preparation_guidance": (
+                    "Review C pointers, static variables, operator precedence, recursion tracing, "
+                    "and core DBMS/OS/OOP MCQs under timed conditions."
+                ),
+            },
+            {
+                "round_number": 2,
+                "name": "Subjective Logic & Pseudo-Code Test",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 45,
+                "question_count": 3,
+                "max_marks": 45.0,
+                "passing_percentage": 50.0,
+                "negative_marking_ratio": 0.0,
+                "topics": ["Subjective Logic", "Linked Lists", "Binary Trees"],
+                "day_offset": 0,
+                "result_delay_minutes": 30,
+                "preparation_guidance": (
+                    "Explain step-by-step algorithmic thinking clearly, including boundary cases "
+                    "such as null pointers, empty trees, and single-element inputs."
+                ),
+            },
+            {
+                "round_number": 3,
+                "name": "Core DSA Coding Assessment",
+                "round_type": RecruitmentRoundTemplate.RoundType.CODING,
+                "difficulty": "medium",
+                "duration_minutes": 60,
+                "question_count": 2,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": ["Arrays", "Hash Map", "Stacks", "Trees"],
+                "day_offset": 1,
+                "result_delay_minutes": 60,
+                "preparation_guidance": "Solve core array, hash map, and stack DSA challenges cleanly in C/C++/Java/Python/JS.",
+            },
+            {
+                "round_number": 4,
+                "name": "Technical Interview I (DSA & Core CS)",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_INTERVIEW,
+                "interview_type": "technical",
+                "persona": "technical_interviewer",
+                "difficulty": "medium",
+                "duration_minutes": 25,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": topics + focus[:2],
+                "day_offset": 2,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Walk through brute-force first, optimize complexity, and dry-run edge cases carefully.",
+            },
+            {
+                "round_number": 5,
+                "name": "HR & Culture Fit Discussion",
+                "round_type": RecruitmentRoundTemplate.RoundType.HR_INTERVIEW,
+                "interview_type": "hr",
+                "persona": "friendly_hr",
+                "difficulty": "easy",
+                "duration_minutes": 15,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 55.0,
+                "topics": ["Communication", "Stability", "Ownership", "Career Goals"],
+                "day_offset": 3,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Highlight adaptability, teamwork under delivery deadlines, and engineering curiosity.",
+            },
+        ]
+    if pattern == "jtg_extended_7":
+        return [
+            {
+                "round_number": 1,
+                "name": "Aptitude, Logical & Verbal Screening",
+                "round_type": RecruitmentRoundTemplate.RoundType.APTITUDE,
+                "difficulty": "medium",
+                "duration_minutes": 35,
+                "question_count": 8,
+                "max_marks": 80.0,
+                "passing_percentage": 50.0,
+                "section_thresholds": {"quantitative": 30.0, "logical_reasoning": 30.0},
+                "negative_marking_ratio": 0.25,
+                "topics": ["Quantitative Aptitude", "Logical Reasoning", "Analytical Reasoning", "Verbal Ability"],
+                "day_offset": 0,
+                "result_delay_minutes": 0,
+                "preparation_guidance": "Maintain speed and accuracy across quantitative, analytical, and deductive screening items.",
+            },
+            {
+                "round_number": 2,
+                "name": "CS Fundamentals & C Output Tracing MCQ",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 45,
+                "question_count": 8,
+                "max_marks": 80.0,
+                "passing_percentage": 55.0,
+                "negative_marking_ratio": 0.25,
+                "topics": ["C Output Tracing", "Operating Systems", "DBMS", "OOP"],
+                "day_offset": 0,
+                "result_delay_minutes": 30,
+                "preparation_guidance": "Trace pointer arithmetic, bit operations, static variables, and OS/DBMS MCQs carefully.",
+            },
+            {
+                "round_number": 3,
+                "name": "Written Logic & Algorithm Articulation",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 45,
+                "question_count": 3,
+                "max_marks": 45.0,
+                "passing_percentage": 50.0,
+                "negative_marking_ratio": 0.0,
+                "topics": ["Subjective Logic", "Linked Lists", "Binary Trees"],
+                "day_offset": 1,
+                "result_delay_minutes": 45,
+                "preparation_guidance": "Write clear step-by-step pseudo-code with explicit time/space complexity and edge cases.",
+            },
+            {
+                "round_number": 4,
+                "name": "Online DSA Coding Assessment",
+                "round_type": RecruitmentRoundTemplate.RoundType.CODING,
+                "difficulty": "medium",
+                "duration_minutes": 60,
+                "question_count": 3,
+                "max_marks": 150.0,
+                "passing_percentage": 60.0,
+                "topics": ["Arrays", "Hash Map", "Stacks", "Trees"],
+                "day_offset": 1,
+                "result_delay_minutes": 60,
+                "preparation_guidance": "Solve three multi-level DSA tasks cleanly in C, C++, Java, Python, or JavaScript.",
+            },
+            {
+                "round_number": 5,
+                "name": "Technical Interview I — Problem Solving & Dry-Run",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_INTERVIEW,
+                "interview_type": "technical",
+                "persona": "technical_interviewer",
+                "difficulty": "medium",
+                "duration_minutes": 25,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": topics + focus[:2],
+                "day_offset": 2,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Think aloud clearly from brute force to optimal pointer/tree structures.",
+            },
+            {
+                "round_number": 6,
+                "name": "Technical Interview II — Core Systems & Optimization",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_INTERVIEW,
+                "interview_type": "technical",
+                "persona": "senior_engineer",
+                "difficulty": "hard",
+                "duration_minutes": 30,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": ["Data Structures", "DBMS", "Operating Systems", "SQL"],
+                "day_offset": 3,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Expect deep follow-ups on database indexing, synchronization, and project trade-offs.",
+            },
+            {
+                "round_number": 7,
+                "name": "HR & Values Discussion",
+                "round_type": RecruitmentRoundTemplate.RoundType.HR_INTERVIEW,
+                "interview_type": "hr",
+                "persona": "friendly_hr",
+                "difficulty": "easy",
+                "duration_minutes": 15,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 55.0,
+                "topics": ["Communication", "Commitment", "Career Goals"],
+                "day_offset": 4,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Communicate product engineering interest and long-term growth goals honestly.",
+            },
+        ]
+    if pattern == "jtg_frontend_6":
+        return [
+            {
+                "round_number": 1,
+                "name": "Quantitative, Analytical & Verbal Screening",
+                "round_type": RecruitmentRoundTemplate.RoundType.APTITUDE,
+                "difficulty": "medium",
+                "duration_minutes": 30,
+                "question_count": 7,
+                "max_marks": 70.0,
+                "passing_percentage": 50.0,
+                "negative_marking_ratio": 0.25,
+                "topics": ["Quantitative Aptitude", "Analytical Reasoning", "Data Interpretation", "Verbal Ability"],
+                "day_offset": 0,
+                "result_delay_minutes": 0,
+                "preparation_guidance": "Practice ratio, data table interpretation, and logical elimination problems.",
+            },
+            {
+                "round_number": 2,
+                "name": "Web & C/Code Output MCQ",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 40,
+                "question_count": 7,
+                "max_marks": 70.0,
+                "passing_percentage": 55.0,
+                "negative_marking_ratio": 0.0,
+                "topics": ["Web Development", "C Output Tracing", "SQL", "Subjective Logic"],
+                "day_offset": 0,
+                "result_delay_minutes": 30,
+                "preparation_guidance": "Review browser security/JWT/React concepts plus code output tracing.",
+            },
+            {
+                "round_number": 3,
+                "name": "Frontend & DSA Coding Assessment",
+                "round_type": RecruitmentRoundTemplate.RoundType.CODING,
+                "difficulty": "medium",
+                "duration_minutes": 60,
+                "question_count": 2,
+                "max_marks": 100.0,
+                "passing_percentage": 55.0,
+                "topics": ["Strings", "Hash Map", "Stacks"],
+                "day_offset": 1,
+                "result_delay_minutes": 60,
+                "preparation_guidance": "Implement clean string and stack validation algorithms in JS/Python/C++/Java.",
+            },
+            {
+                "round_number": 4,
+                "name": "Technical Interview I (DSA & JavaScript)",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_INTERVIEW,
+                "interview_type": "technical",
+                "persona": "technical_interviewer",
+                "difficulty": "medium",
+                "duration_minutes": 25,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": topics,
+                "day_offset": 2,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Discuss async JS execution, DOM performance, and live problem solving.",
+            },
+            {
+                "round_number": 5,
+                "name": "Technical Interview II (Architecture & APIs)",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_INTERVIEW,
+                "interview_type": "technical",
+                "persona": "senior_engineer",
+                "difficulty": "medium",
+                "duration_minutes": 25,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": ["React", "REST APIs", "Authentication", "SQL"],
+                "day_offset": 3,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Be ready to explain state management, API caching, and auth security trade-offs.",
+            },
+            {
+                "round_number": 6,
+                "name": "HR Discussion",
+                "round_type": RecruitmentRoundTemplate.RoundType.HR_INTERVIEW,
+                "interview_type": "hr",
+                "persona": "friendly_hr",
+                "difficulty": "easy",
+                "duration_minutes": 15,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 55.0,
+                "topics": ["Communication", "Team Collaboration", "Career Goals"],
+                "day_offset": 4,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Share your product engineering motivation and collaborative experience.",
+            },
+        ]
+    if pattern == "zoho_5":
+        return [
+            {
+                "round_number": 1,
+                "name": "General Aptitude & C Output Tracing",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 40,
+                "question_count": 8,
+                "max_marks": 80.0,
+                "passing_percentage": 55.0,
+                "negative_marking_ratio": 0.25,
+                "topics": ["C Output Tracing", "OOP", "SQL"],
+                "day_offset": 0,
+                "result_delay_minutes": 0,
+                "preparation_guidance": "Focus on loop tracing, C pointer semantics, and foundational SQL/OOP logic.",
+            },
+            {
+                "round_number": 2,
+                "name": "DSA Coding Assessment",
+                "round_type": RecruitmentRoundTemplate.RoundType.CODING,
+                "difficulty": "medium",
+                "duration_minutes": 60,
+                "question_count": 3,
+                "max_marks": 150.0,
+                "passing_percentage": 60.0,
+                "topics": ["Arrays", "Strings", "Stacks"],
+                "day_offset": 1,
+                "result_delay_minutes": 45,
+                "preparation_guidance": "Focus on clean edge-case handling without relying solely on heavy libraries.",
+            },
+            {
+                "round_number": 3,
+                "name": "Modular Design & Written Logic",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 45,
+                "question_count": 3,
+                "max_marks": 45.0,
+                "passing_percentage": 55.0,
+                "negative_marking_ratio": 0.0,
+                "topics": ["Subjective Logic", "OOP", "SQL"],
+                "day_offset": 2,
+                "result_delay_minutes": 60,
+                "preparation_guidance": "Break system logic into clean entities, invariants, and step-by-step pseudo-code.",
+            },
+            {
+                "round_number": 4,
+                "name": "Technical Interview",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_INTERVIEW,
+                "interview_type": "technical",
+                "persona": "technical_interviewer",
+                "difficulty": "medium",
+                "duration_minutes": 25,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": topics + focus[:2],
+                "day_offset": 3,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Explain low-level design trade-offs cleanly.",
+            },
+            {
+                "round_number": 5,
+                "name": "HR Interview",
+                "round_type": RecruitmentRoundTemplate.RoundType.HR_INTERVIEW,
+                "interview_type": "hr",
+                "persona": "friendly_hr",
+                "difficulty": "easy",
+                "duration_minutes": 15,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 55.0,
+                "topics": ["Communication", "Adaptability", "Career Goals"],
+                "day_offset": 4,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Communicate product ownership mindset cleanly.",
+            },
+        ]
+    if pattern == "razorpay_4":
+        return [
+            {
+                "round_number": 1,
+                "name": "Backend Coding Assessment",
+                "round_type": RecruitmentRoundTemplate.RoundType.CODING,
+                "difficulty": "medium",
+                "duration_minutes": 60,
+                "question_count": 2,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": ["Arrays", "Hash Map", "Stacks"],
+                "day_offset": 0,
+                "result_delay_minutes": 0,
+                "preparation_guidance": "Optimize latency/memory complexity for backend stream and pair checks.",
+            },
+            {
+                "round_number": 2,
+                "name": "Backend Architecture & DBMS Test",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_TEST,
+                "difficulty": "medium",
+                "duration_minutes": 30,
+                "question_count": 6,
+                "max_marks": 60.0,
+                "passing_percentage": 55.0,
+                "negative_marking_ratio": 0.0,
+                "topics": topics,
+                "day_offset": 1,
+                "result_delay_minutes": 45,
+                "preparation_guidance": "Review ACID isolation, B+ tree indexes, HTTP auth security, and OS concurrency.",
+            },
+            {
+                "round_number": 3,
+                "name": "Backend Engineering Interview",
+                "round_type": RecruitmentRoundTemplate.RoundType.TECHNICAL_INTERVIEW,
+                "interview_type": "technical",
+                "persona": "senior_engineer",
+                "difficulty": "hard",
+                "duration_minutes": 25,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": topics + focus[:2],
+                "day_offset": 2,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Focus on idempotent payments, retry safety, and transactional integrity.",
+            },
+            {
+                "round_number": 4,
+                "name": "Hiring Manager & Values Interview",
+                "round_type": RecruitmentRoundTemplate.RoundType.MANAGERIAL_INTERVIEW,
+                "interview_type": "behavioral",
+                "persona": "senior_engineer",
+                "difficulty": "medium",
+                "duration_minutes": 15,
+                "question_count": 4,
+                "max_marks": 100.0,
+                "passing_percentage": 60.0,
+                "topics": ["Ownership", "Incident Response", "Collaboration"],
+                "day_offset": 3,
+                "result_delay_minutes": 90,
+                "preparation_guidance": "Share high-ownership debugging and customer-impact stories.",
             },
         ]
     # Standard 5-round campus / enterprise placement simulation
@@ -1130,8 +1730,24 @@ ORIGINAL_QUESTIONS: list[dict] = [
 
 
 def ensure_default_catalogue_seeded() -> None:
-    """Idempotently populate the representative 11-company catalogue and practice question bank."""
-    if Company.objects.exists() and AssessmentQuestion.objects.exists():
+    """Idempotently populate/sync the company catalogue and practice question bank without data loss."""
+    all_questions = (
+        list(ORIGINAL_QUESTIONS)
+        + list(APTITUDE_ADDITIONS)
+        + list(TECHNICAL_ADDITIONS)
+        + list(UPGRADED_CODING_PROBLEMS)
+    )
+    expected_slugs = {spec["slug"] for spec in COMPANY_SPECS}
+    existing_slugs = set(Company.objects.values_list("slug", flat=True))
+    expected_coding_with_c = AssessmentQuestion.objects.filter(
+        assessment_kind=AssessmentQuestion.AssessmentKind.CODING,
+        coding_spec__starter_code__has_key="c",
+    ).count()
+    if (
+        expected_slugs.issubset(existing_slugs)
+        and AssessmentQuestion.objects.count() >= len(all_questions) - 2
+        and expected_coding_with_c >= 4
+    ):
         return
 
     with transaction.atomic():
@@ -1147,6 +1763,7 @@ def ensure_default_catalogue_seeded() -> None:
                     "is_active": True,
                 },
             )
+            disclaimer = spec.get("affiliation_disclaimer", AFFILIATION_DISCLAIMER)
             for role_spec in spec["roles"]:
                 role, _ = CompanyRole.objects.get_or_create(
                     company=company,
@@ -1195,7 +1812,7 @@ def ensure_default_catalogue_seeded() -> None:
                         "source_reference": spec["source_reference"],
                         "verification_status": spec["verification_status"],
                         "last_verified_at": SEED_VERIFIED_DATE,
-                        "affiliation_disclaimer": AFFILIATION_DISCLAIMER,
+                        "affiliation_disclaimer": disclaimer,
                         "allow_fail_continuation": False,
                     },
                 )
@@ -1207,8 +1824,8 @@ def ensure_default_catalogue_seeded() -> None:
                             defaults=r,
                         )
 
-        for q in ORIGINAL_QUESTIONS:
-            AssessmentQuestion.objects.get_or_create(
+        for q in all_questions:
+            obj, q_created = AssessmentQuestion.objects.get_or_create(
                 assessment_kind=q["assessment_kind"],
                 category=q["category"],
                 prompt=q["prompt"],
@@ -1228,3 +1845,13 @@ def ensure_default_catalogue_seeded() -> None:
                     "is_generated": False,
                 },
             )
+            if (
+                not q_created
+                and q["assessment_kind"] == "coding"
+                and q.get("coding_spec", {}).get("starter_code")
+            ):
+                # Enrich legacy coding items cleanly with 5-language starter_code & I/O specs
+                obj.coding_spec = q["coding_spec"]
+                obj.code_snippet = q.get("code_snippet", obj.code_snippet)
+                obj.role_tags = q["role_tags"]
+                obj.save(update_fields=["coding_spec", "code_snippet", "role_tags", "updated_at"])
